@@ -1,4 +1,4 @@
-"""PricingPolicy：金額與改期價差的純函式（BR-07、BR-14）。不碰資料庫。"""
+"""pricing：金額與改期價差的純函式（BR-07、BR-14）。不碰資料庫。"""
 
 
 def amount(hourly_price: int, hours: int) -> int:

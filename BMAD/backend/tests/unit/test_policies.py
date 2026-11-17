@@ -1,4 +1,4 @@
-"""PricingPolicy、RefundPolicy（Strategy）的邊界值（純邏輯，不需資料庫）。BR-07、12、13、14。"""
+"""pricing、RefundPolicy（Strategy）的邊界值（純邏輯，不需資料庫）。BR-07、12、13、14。"""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal

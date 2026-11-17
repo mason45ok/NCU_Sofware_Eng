@@ -77,7 +77,7 @@ flowchart LR
 | Controller | `backend/app/blueprints/`（Flask Blueprint） | 解析請求、Pydantic 驗證、呼叫 service、轉換回應；不寫商業規則 |
 | View | `frontend/`（React） | 畫面與互動、前端輸入驗證；不做權限與金額判斷 |
 | Service | `backend/app/services/` | 協調流程、交易邊界、權限與資料所有權檢查；回傳 DTO（`schemas/` 的 Pydantic 模型），ORM 物件不離開 Service 層 |
-| Policy | `backend/app/policies/` | 不碰資料庫的業務規則（純函式與策略）：`PricingPolicy`（金額、改期價差，BR-07、14）、`RefundPolicy`（退款比例 Strategy：`MemberRefundPolicy`、`AdminRefundPolicy`、`NoRefundPolicy`；`refund_amount()` 為純函式，BR-12、13）。試算 API 與正式流程呼叫同一個策略與函式。新增退款規則 = 新增一個 `RefundPolicy` 子類別。`booking_rules`：待付款上限、改期 24 小時與 1 次、評論 30 天等門檻，以及 `can_cancel`、`can_reschedule`（`reschedule_denial`）、`can_review` 判斷；畫面旗標與執行時檢查共用，門檻只在此定義一次 |
+| Policy | `backend/app/policies/` | 不碰資料庫的業務規則（純函式與策略）：`pricing`（金額、改期價差，BR-07、14）、`RefundPolicy`（退款比例 Strategy：`MemberRefundPolicy`、`AdminRefundPolicy`、`NoRefundPolicy`；`refund_amount()` 為純函式，BR-12、13）。試算 API 與正式流程呼叫同一個策略與函式。新增退款規則 = 新增一個 `RefundPolicy` 子類別。`booking_rules`：待付款上限、改期 24 小時與 1 次、評論 30 天等門檻，以及 `can_cancel`、`can_reschedule`（`reschedule_denial`）、`can_review` 判斷；畫面旗標與執行時檢查共用，門檻只在此定義一次 |
 | Repository | `backend/app/repositories/` | `BookingRepository`（窄版）：訂單的查詢、鎖定（FOR UPDATE、SKIP LOCKED）、分頁、序號與逾時／結束批次查詢；`commit`／`rollback` 只轉交同一個 session，交易邊界仍由 `BookingService` 決定。其他 Service（目錄、後台管理等純 CRUD、沒有變動維度）維持直接查詢，不另設 Repository |
 | Adapter | `backend/app/adapters/payment/` | 金流 Adapter：`PaymentGateway` 介面（`pay(amount, ref, card_no) → GatewayResult`）、`SimulatedCardGateway`、`SimulatedLinePayGateway`；`PaymentGatewayFactory` 以註冊表依付款方式取得 Adapter。新增付款方式 = 新增一個 Adapter 類別 + 一行 `register`，**另外**須在 `PaymentMethod` 列舉加值，並以 migration 修改資料庫 `payments.method` 的 CHECK 約束 `ck_payments_method`（目前只允許 `CREDIT_CARD`、`LINE_PAY`）與同步 `SCHEMA.md`（規則 13，須全組確認）。`backend/app/adapters/identity/`：`IdentityProvider` 介面（`begin`、`complete`）、`GoogleAuthlibProvider`（Authlib）、`MockGoogleProvider`（開發與測試）；`build_identity_provider()` 依 `GOOGLE_MOCK` 選擇，`create_app()` 可注入替換 |
 
@@ -316,7 +316,7 @@ flowchart LR
 1. 以 `SELECT ... FOR UPDATE` 鎖定使用者列（防止同一人併發突破上限）。
 2. 將「該使用者」與「該空間」中已逾時（`expires_at <= now()`）的待付款訂單轉為 EXPIRED，並寫狀態紀錄（BR-08）。
 3. 計算該使用者 `status = 'PENDING_PAYMENT' AND expires_at > now()` 的筆數（BR-06）。
-4. 檢查 BR-01、02、04、05；以 `PricingPolicy` 計算金額（BR-07）。
+4. 檢查 BR-01、02、04、05；以 `pricing` 計算金額（BR-07）。
 5. INSERT 訂單；`Booking.transition()` 產生 CREATE 狀態紀錄。
 6. 若違反排除約束 `ex_bookings_no_overlap`，回滾並回傳 409 `SLOT_TAKEN`。
 
@@ -342,7 +342,7 @@ flowchart LR
 ### 6.4 改期（FR-33、FR-45）：`BookingService.reschedule_by_member()`、`reschedule_by_admin()`
 
 1. 鎖定訂單。若訂單已是請求的新時段，直接回傳成功（重送請求的冪等處理）。
-2. `reschedule_by_member()` 依 `booking_rules.reschedule_denial()` 檢查 BR-14（狀態、原訂單開始前 24 小時、次數）；`reschedule_by_admin()` 檢查 BR-19（時數相同）；兩者共用私有 `_reschedule()`，都檢查新時段的 BR-01、02、04。價差由 `PricingPolicy` 計算。
+2. `reschedule_by_member()` 依 `booking_rules.reschedule_denial()` 檢查 BR-14（狀態、原訂單開始前 24 小時、次數）；`reschedule_by_admin()` 檢查 BR-19（時數相同）；兩者共用私有 `_reschedule()`，都檢查新時段的 BR-01、02、04。價差由 `pricing` 計算。
 3. 更新 start_at、end_at、total_amount（以原時租快照重算）；會員改期另將 reschedule_count 加 1。若新時段與他人重疊，排除約束拋錯，整個交易回滾，原訂單不變。
 4. 價差 > 0：在同一交易中以請求的 method 執行模擬付款（冪等鍵取自標頭），卡片遭拒則整個交易回滾，回傳 422 `RESCHEDULE_NOT_ALLOWED`（details 註明 `CARD_DECLINED`），原訂單不變；價差 < 0：新增 REFUND（冪等鍵 `refund-resched-{booking_id}`）。
 5. `AccessCodeService.sync_validity()` 更新房間密碼有效時間；`Booking.record(RESCHEDULE)` 寫紀錄，reason 記錄「原時段 → 新時段」；建立通知。
@@ -413,7 +413,7 @@ UPLOAD_DIR=/data/uploads
 
 | 層級 | 工具 | 重點 |
 |---|---|---|
-| 單元 | pytest | 每條 BR 至少一個成功與一個失敗案例；`PricingPolicy`、`RefundPolicy` 的邊界值（不需資料庫）；`Booking.transition()` 的所有合法與不合法轉換；以固定時間的 `Clock` 測試時間相關規則 |
+| 單元 | pytest | 每條 BR 至少一個成功與一個失敗案例；`pricing`、`RefundPolicy` 的邊界值（不需資料庫）；`Booking.transition()` 的所有合法與不合法轉換；以固定時間的 `Clock` 測試時間相關規則 |
 | API | pytest＋Flask test client | 權限（未登入、非本人、非管理員）、錯誤碼、CSRF |
 | 併發 | pytest＋實際 PostgreSQL＋多執行緒 | 同時段 20 筆併發預約只成立 1 筆；同一訂單併發付款只成功 1 次；付款與逾時排程競爭；同一人併發突破待付款上限 |
 | 前端 | Vitest＋Testing Library | 時段格選取、表單驗證、錯誤狀態顯示 |

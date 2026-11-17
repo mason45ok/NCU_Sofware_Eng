@@ -195,7 +195,7 @@ class BookingService:
 
     # ================= 試算與建立（6.1） =================
     def quote(self, user: UserDTO, req: QuoteReq) -> QuoteDTO:
-        """FR-20：試算金額與檢查時段規則，不建立訂單；與 create() 呼叫同一個 PricingPolicy。"""
+        """FR-20：試算金額與檢查時段規則，不建立訂單；與 create() 呼叫同一個 pricing。"""
         space = self.repo.get_space(req.space_id)
         if space is None:
             raise NotFoundError()
@@ -438,7 +438,7 @@ class BookingService:
         return self.repo.has_slot_conflict(b, slot.start_at, slot.end_at, self.clock.now())
 
     def reschedule_quote(self, user: UserDTO, booking_id: int, slot: NewSlot) -> RescheduleQuoteDTO:
-        """FR-33：新時段的價差試算（與正式改期呼叫同一個 PricingPolicy）。"""
+        """FR-33：新時段的價差試算（與正式改期呼叫同一個 pricing）。"""
         b = self._owned(user, booking_id)
         self._check_member_reschedule(b, self.repo.get_user(user.user_id))
         if not b.space.is_bookable():

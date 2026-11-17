@@ -492,4 +492,4 @@ WHERE (status IN ('PENDING_PAYMENT','CONFIRMED'))
 
 ### 已知取捨：`total_amount` 的 CHECK 約束（審查 C11）
 
-`ck_bookings_amount` 要求 `total_amount = hourly_price_snapshot × 時數`，等於把 BR-07 的計價公式同時寫在資料庫與 `PricingPolicy` 兩處，形成資料庫與程式之間的隱性耦合。保留的理由：它是最後一道防線，能擋下程式錯誤造成的錯誤金額，且課程範圍內不會有折扣或優惠。**若日後加入優惠券或折扣，必須先移除或修改此約束，再改 `PricingPolicy`。**
+`ck_bookings_amount` 要求 `total_amount = hourly_price_snapshot × 時數`，等於把 BR-07 的計價公式同時寫在資料庫與 `pricing` 兩處，形成資料庫與程式之間的隱性耦合。保留的理由：它是最後一道防線，能擋下程式錯誤造成的錯誤金額，且課程範圍內不會有折扣或優惠。**若日後加入優惠券或折扣，必須先移除或修改此約束，再改 `pricing`。**

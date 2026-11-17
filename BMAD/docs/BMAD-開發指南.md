@@ -315,7 +315,7 @@ BMAD 一般流程是：產品簡介 → PRD → UX → 架構 → Epic 與 Story
 ```text
 請依 docs/ARCHITECTURE.md、docs/設計圖_邏輯設計與細部設計.md（D1～D13，v2）與 repo 中的實際程式碼，撰寫 docs/course/d-物件設計.md：
 1. 類別圖（Mermaid classDiagram）：分別畫 Model 層、Service 層，以及 Controller（Blueprint）與 Service 的相依；標示屬性、方法、關聯與多重性。
-2. 核心 Service 說明：BookingService、PaymentService、PricingPolicy、RefundPolicy、AccessCodeService、AvailabilityService、AuthService、PasswordService、GoogleAuthService。並說明 Booking.transition() 狀態機；每個 Service 標註其內聚等級與它和其他類別的耦合方式。每個公開方法寫明輸入、輸出、前置條件、後置條件、可能拋出的例外與對應錯誤碼。
+2. 核心 Service 說明：BookingService、PaymentService、pricing、RefundPolicy、AccessCodeService、AvailabilityService、AuthService、PasswordService、GoogleAuthService。並說明 Booking.transition() 狀態機；每個 Service 標註其內聚等級與它和其他類別的耦合方式。每個公開方法寫明輸入、輸出、前置條件、後置條件、可能拋出的例外與對應錯誤碼。
 3. 循序圖（Mermaid sequenceDiagram）：Google 登入（三種情況）、建立訂單（含併發衝突）、付款（含冪等與逾時競爭）、取消並退款、改期補付差額。
 4. 狀態圖：Booking、User。
 5. 使用的設計原則與模式（例如分層、依賴注入、純函式 Policy、DTO、Outbox 式通知、冪等設計），各說明在本系統的位置與理由。

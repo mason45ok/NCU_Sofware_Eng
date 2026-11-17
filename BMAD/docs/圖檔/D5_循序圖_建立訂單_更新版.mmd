@@ -1,0 +1,75 @@
+sequenceDiagram
+    autonumber
+    actor U as 會員
+    participant FE as React（預約確認頁）
+    participant BP as bookings_bp
+    participant BS as BookingService
+    participant BR as BookingRepository
+    participant AV as AvailabilityService
+    participant PR as pricing（計價模組）
+    participant DB as PostgreSQL
+
+    U->>FE: 確認時段、人數與備註，按下「送出預約」
+    FE->>BP: POST /api/v1/bookings（X-CSRFToken）
+    BP->>BP: 檢查 CSRF、登入狀態與 Pydantic 請求格式（含 Flask 驗證）
+    BP->>BS: create(user, req)
+    Note over BS,DB: 共用 SQLAlchemy session，自動管理交易；交易邊界由 BookingService 決定。
+    BS->>BS: now = clock.now()
+    BS->>BR: get_user_locked(user_id)
+    BR->>DB: SELECT users FOR UPDATE（查詢並鎖定會員）
+    BR-->>BS: member
+    BS->>BR: lock_overdue_pending_for(user_id, space_id, now)
+    BR->>DB: 查詢該使用者或該空間的逾時待付款（FOR UPDATE SKIP LOCKED）
+    BR-->>BS: 逾時待付款訂單
+    BS->>BS: 逐筆呼叫 Booking.transition(EXPIRED)，建立狀態紀錄
+    BS->>BR: flush()
+    BR->>DB: 將逾時異動送入資料庫（尚未提交）
+    BS->>BR: count_pending(user_id, now)
+    BR->>DB: 計算未逾時的待付款筆數
+    BR-->>BS: 筆數
+
+    alt 待付款已達 3 筆
+        BS->>BS: 拋出 ConflictError(PENDING_LIMIT)
+        BS->>BR: rollback()（由 _transactional 捕捉例外後呼叫）
+        BR->>DB: ROLLBACK
+        BS-->>BP: ConflictError(PENDING_LIMIT)
+        BP-->>FE: 409 PENDING_LIMIT
+    else 待付款未達 3 筆
+        BS->>BS: _require_can_book(member)（ACTIVE 且 email 已驗證）
+        BS->>BR: get_space(space_id)
+        BR->>DB: 查詢空間與場館
+        BR-->>BS: space（不存在則拒絕）
+        BS->>BS: 檢查空間與場館可預約、使用人數不超過容量
+        BS->>AV: validate_slot(space, start_at, end_at)
+        AV-->>BS: 通過（整點、同一天、營業時間內、可預約日期範圍內）
+        BS->>BR: next_id()
+        BR->>DB: 取得訂單序號
+        BR-->>BS: booking_id
+        BS->>PR: amount(hourly_price, hours)
+        PR-->>BS: 總金額
+        BS->>BS: 建立 Booking（時租快照、總金額、expires_at = now + 15 分鐘）
+        BS->>BS: booking.transition(PENDING_PAYMENT, CREATE, member_id, None)
+        BS->>BR: add(booking)（加入 session，尚未 INSERT）
+        BS->>BR: flush()
+        BR->>DB: 寫入訂單與狀態紀錄（檢查排除約束）
+
+        alt 時段重疊（違反 ex_bookings_no_overlap）
+            DB-->>BR: 約束錯誤（SQLSTATE 23P01）
+            BR-->>BS: IntegrityError
+            BS->>BS: 判斷 SQLSTATE 23P01，轉為 ConflictError(SLOT_TAKEN)
+            BS->>BR: rollback()（由 _transactional 呼叫）
+            BR->>DB: ROLLBACK
+            BS-->>BP: ConflictError(SLOT_TAKEN)
+            BP-->>FE: 409 SLOT_TAKEN
+            FE-->>U: 顯示「此時段已被預約」與「重新選擇時段」連結
+        else 寫入成功
+            BS->>BR: commit()
+            BR->>DB: COMMIT
+            BS->>BS: to_dto(booking)
+            BS-->>BP: BookingDTO
+            BP-->>FE: 201 訂單與付款期限
+            FE-->>U: 導向付款頁，依 expires_at 顯示倒數
+        end
+    end
+
+    Note over U,DB: BookingService 負責業務規則與交易流程；BookingRepository 負責資料查詢、鎖定及儲存操作。<br/>訂單與狀態紀錄在同一交易內處理，最終由 PostgreSQL 排除約束防止重複預約。<br/>圖中僅展開待付款上限與時段重疊兩種例外，其他驗證失敗也會中止建立流程。<br/>ORM 可能因屬性或關聯載入發出額外查詢，因此本圖呈現主要互動，不是逐條 SQL 執行紀錄。
