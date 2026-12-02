@@ -762,6 +762,352 @@
 |BE-16-08|`test_nfr03_member_cancel_and_rebook_same_slot_do_not_deadlock`|回歸測試：同一會員同時取消與重新預約同一時段，不再發生死結|NFR-03|通過|
 |BE-16-09|`test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock`|冒煙檢查：多輪搶同一時段，不出現未處理的死結（無法穩定重現原缺陷）|NFR-03|通過|
 
+## 六、重要整合與併發案例說明
+
+本節挑選 19 個最能代表「整合」與「併發」的測試案例（IC-01～IC-19），逐一說明目的、前置條件、步驟、預期與實際結果，並附上該案例單獨執行的終端輸出。輸出是 2026-12-02 在 Docker 容器內以 `docker compose exec api pytest <測試> -v` 實際執行的結果；19 個案例全數通過。
+
+### （IC-01）20 人同時搶同一時段
+
+**IC-01 20 人同時搶同一時段**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-01|
+|測試函式|`test_nfr03_twenty_concurrent_bookings_for_same_slot_only_one_succeeds`（tests/concurrency/test_concurrency.py）|
+|對應需求|NFR-03、BR-03|
+|測試類別／技術|白箱＋黑箱（併發）|
+|測試目的|驗證資料庫排除約束 ex_bookings_no_overlap 在高併發下仍保證同一時段只有一筆有效訂單，而不是「先查再新增」的競態。|
+|前置條件|實際 PostgreSQL；建立 20 位已驗證會員與 1 個可預約空間。|
+|測試步驟|1. 20 個執行緒各用自己的資料庫連線，在柵欄（Barrier）前等待<br>2. 同時呼叫 create() 預約同一空間同一天 10:00–12:00|
+|預期結果|恰好 1 個成功、19 個以 SLOT_TAKEN 失敗；資料庫中 Booking 只有 1 筆。|
+|實際結果|與預期一致：1 passed in 3.31s|
+|測試結果|成功|
+|執行輸出|![IC-01](test-evidence/figs/ic_IC-01.png)|
+
+### （IC-02）重疊但不相同的時段同時搶
+
+**IC-02 重疊但不相同的時段同時搶**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-02|
+|測試函式|`test_overlapping_but_different_slots_still_allow_only_non_overlapping`（tests/concurrency/test_concurrency.py）|
+|對應需求|NFR-03、BR-03|
+|測試類別／技術|白箱＋黑箱（併發）|
+|測試目的|驗證排除約束處理的是「時間區間重疊」，而不只是「完全相同的時段」。|
+|前置條件|實際 PostgreSQL；6 位會員；時段為 10–12、11–13、12–14、13–15、14–16、10–11（互相部分重疊）。|
+|測試步驟|6 個執行緒同時各預約其中一個時段|
+|預期結果|依開始時間排序後，資料庫中任兩筆相鄰訂單都不重疊（前一筆結束時間 ≤ 後一筆開始時間）。|
+|實際結果|與預期一致：1 passed in 1.42s|
+|測試結果|成功|
+|執行輸出|![IC-02](test-evidence/figs/ic_IC-02.png)|
+
+### （IC-03）同一會員同時送出多筆預約
+
+**IC-03 同一會員同時送出多筆預約**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-03|
+|測試函式|`test_br06_same_user_concurrent_requests_cannot_exceed_pending_limit`（tests/concurrency/test_concurrency.py）|
+|對應需求|BR-06|
+|測試類別／技術|白箱＋黑箱（併發）|
+|測試目的|驗證「每人最多 3 筆待付款」在同一會員同時請求時不會被繞過（建立訂單時先鎖會員列再計數）。|
+|前置條件|實際 PostgreSQL；1 位會員；6 個不重疊的 1 小時時段。|
+|測試步驟|6 個執行緒同時為同一會員預約不同時段|
+|預期結果|3 筆成功、3 筆以 PENDING_LIMIT 失敗。|
+|實際結果|與預期一致：1 passed in 0.96s|
+|測試結果|成功|
+|執行輸出|![IC-03](test-evidence/figs/ic_IC-03.png)|
+
+### （IC-04）同一冪等鍵同時付款
+
+**IC-04 同一冪等鍵同時付款**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-04|
+|測試函式|`test_br09_concurrent_payments_with_same_key_charge_once`（tests/concurrency/test_concurrency.py）|
+|對應需求|BR-09、FR-22|
+|測試類別／技術|白箱＋黑箱（併發、冪等）|
+|測試目的|驗證重複送出同一付款請求（例如使用者連點）只會扣款一次、只寄一封確認信。|
+|前置條件|實際 PostgreSQL；已建立待付款訂單。|
+|測試步驟|8 個執行緒同時以相同的冪等鍵 same-key 付款|
+|預期結果|8 個請求都回傳 SUCCESS；payments 只有 1 筆；確認信只寄出 1 封。|
+|實際結果|與預期一致：1 passed in 0.92s|
+|測試結果|成功|
+|執行輸出|![IC-04](test-evidence/figs/ic_IC-04.png)|
+
+### （IC-05）不同冪等鍵同時付款
+
+**IC-05 不同冪等鍵同時付款**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-05|
+|測試函式|`test_br09_concurrent_payments_with_different_keys_confirm_once`（tests/concurrency/test_concurrency.py）|
+|對應需求|BR-09、BR-10|
+|測試類別／技術|白箱＋黑箱（併發）|
+|測試目的|驗證不同請求（不同冪等鍵）同時付款同一訂單時，只有一筆生效，不會重複扣款。|
+|前置條件|實際 PostgreSQL；已建立待付款訂單。|
+|測試步驟|6 個執行緒同時以 key-0～key-5 付款|
+|預期結果|1 個成功；其餘 5 個以 INVALID_STATE 失敗；payments 只有 1 筆。|
+|實際結果|與預期一致：1 passed in 0.78s|
+|測試結果|成功|
+|執行輸出|![IC-05](test-evidence/figs/ic_IC-05.png)|
+
+### （IC-06）付款與逾時排程同時處理
+
+**IC-06 付款與逾時排程同時處理**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-06|
+|測試函式|`test_pay_racing_with_expiry_job_leaves_a_single_consistent_outcome`（tests/concurrency/test_concurrency.py）|
+|對應需求|BR-08、FR-22、FR-50|
+|測試類別／技術|白箱＋黑箱（併發）|
+|測試目的|驗證排程把逾時訂單轉 EXPIRED 與使用者付款同時發生時，不會出現「已付款卻被標成逾時」。|
+|前置條件|實際 PostgreSQL；訂單已超過 15 分鐘付款期限（以固定 Clock 設為建立後 16 分鐘）。|
+|測試步驟|2 個執行緒同時：(a) 會員付款；(b) 執行 expire_overdue()|
+|預期結果|訂單最終為 EXPIRED；沒有任何付款紀錄；狀態紀錄中 EXPIRE 恰好 1 筆。|
+|實際結果|與預期一致：1 passed in 0.98s|
+|測試結果|成功|
+|執行輸出|![IC-06](test-evidence/figs/ic_IC-06.png)|
+
+### （IC-07）同時取消同一訂單
+
+**IC-07 同時取消同一訂單**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-07|
+|測試函式|`test_concurrent_cancel_refunds_once`（tests/concurrency/test_concurrency.py）|
+|對應需求|BR-12、FR-32|
+|測試類別／技術|白箱＋黑箱（併發、冪等）|
+|測試目的|驗證重複取消同一已付款訂單只會退款一次。|
+|前置條件|實際 PostgreSQL；已付款（已確認）訂單。|
+|測試步驟|6 個執行緒同時呼叫 cancel_by_member()|
+|預期結果|6 個請求都回傳成功；類型為 REFUND 的付款紀錄只有 1 筆。|
+|實際結果|與預期一致：1 passed in 0.91s|
+|測試結果|成功|
+|執行輸出|![IC-07](test-evidence/figs/ic_IC-07.png)|
+
+### （IC-08）取消與重新預約同一時段（死結回歸）
+
+**IC-08 取消與重新預約同一時段（死結回歸）**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-08|
+|測試函式|`test_nfr03_member_cancel_and_rebook_same_slot_do_not_deadlock`（tests/concurrency/test_concurrency.py）|
+|對應需求|NFR-03|
+|測試類別／技術|白箱（併發、回歸）|
+|測試目的|回歸測試：壓力測試發現同一會員同時取消與重新預約同一時段會死結（取消回 500）。修正為會員操作一律先鎖會員列再鎖訂單。|
+|前置條件|實際 PostgreSQL；1 位會員；已有一筆待付款訂單。重複 15 輪。|
+|測試步驟|每輪 2 個執行緒同時：(a) 取消原訂單；(b) 重新預約同一時段|
+|預期結果|取消一定成功；重新預約成功或得到 SLOT_TAKEN，不可出現未處理的資料庫例外。修正前此測試失敗（DeadlockDetected），修正後通過。|
+|實際結果|與預期一致：1 passed in 1.42s|
+|測試結果|成功|
+|執行輸出|![IC-08](test-evidence/figs/ic_IC-08.png)|
+
+### （IC-09）多輪搶同一時段（死結冒煙檢查）
+
+**IC-09 多輪搶同一時段（死結冒煙檢查）**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-09|
+|測試函式|`test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock`（tests/concurrency/test_concurrency.py）|
+|對應需求|NFR-03|
+|測試類別／技術|白箱（併發、冒煙）|
+|測試目的|檢查多人重複搶同一時段時不出現未處理的死結。注意：此測試無法穩定重現原缺陷（拿掉修正連跑 10 次仍通過），真正重現原缺陷的是 IC-10 與壓力測試的 API log。|
+|前置條件|實際 PostgreSQL；24 位會員；連續 10 輪（不同日期）。|
+|測試步驟|每輪 24 個執行緒同時預約同一時段，之後取消贏家的訂單|
+|預期結果|每輪恰好 1 個成功、23 個以 SLOT_TAKEN 失敗。|
+|實際結果|與預期一致：1 passed in 5.80s|
+|測試結果|成功|
+|執行輸出|![IC-09](test-evidence/figs/ic_IC-09.png)|
+
+### （IC-10）排除約束檢查時的死結視為時段被搶走
+
+**IC-10 排除約束檢查時的死結視為時段被搶走**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-10|
+|測試函式|`test_br03_deadlock_at_exclusion_check_is_slot_taken`（tests/unit/test_booking_create.py）|
+|對應需求|BR-03、NFR-03|
+|測試類別／技術|白箱（錯誤處理、確定性）|
+|測試目的|確定性地驗證 create() 把 PostgreSQL 死結（40P01）轉為 SLOT_TAKEN；其他 SQLSTATE 的資料庫錯誤（以 23P01 為對照）則不被吞掉，原樣拋出。|
+|前置條件|實際 PostgreSQL；以 monkeypatch 讓新增訂單的 flush 拋出指定 SQLSTATE 的錯誤（參數化 2 組：40P01、23P01）。|
+|測試步驟|1. 40P01：呼叫 create()<br>2. 對照組 23P01：呼叫 create()|
+|預期結果|40P01 → 回 SLOT_TAKEN（409）；對照組 → 原樣拋出 OperationalError。無修正時第一組失敗，修正後 2 組通過。|
+|實際結果|與預期一致：2 passed in 0.97s|
+|測試結果|成功|
+|執行輸出|![IC-10](test-evidence/figs/ic_IC-10.png)|
+
+### （IC-11）API：預約完整流程
+
+**IC-11 API：預約完整流程**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-11|
+|測試函式|`test_full_booking_flow_via_api`（tests/api/test_api.py）|
+|對應需求|FR-20、FR-21、FR-22、FR-30、FR-31、FR-32|
+|測試類別／技術|黑箱（使用案例，HTTP 介面）|
+|測試目的|從 HTTP 介面驗證 Blueprint → Service → 資料庫的完整路徑。|
+|前置條件|1 位已驗證會員並登入；空間時租 NT$300。|
+|測試步驟|1. 試算 10:00–13:00<br>2. 建立並付款<br>3. 查詢詳細與房間密碼狀態<br>4. 查詢各分頁籤（含無效分頁籤）<br>5. 取消試算<br>6. 取消訂單|
+|預期結果|試算 3 小時、NT$900、付款期限 15 分鐘；詳細為 CONFIRMED 且房間密碼 NOT_YET_VALID（尚未顯示密碼），時間含 +08:00；寄出 1 封確認信；各分頁籤筆數為 pending 0／upcoming 1／completed 0／closed 0；無效分頁籤回 400；取消試算全額退款 NT$900；取消後狀態 CANCELLED，實收 0。|
+|實際結果|與預期一致：1 passed in 0.92s|
+|測試結果|成功|
+|執行輸出|![IC-11](test-evidence/figs/ic_IC-11.png)|
+
+### （IC-12）API：付款被拒、缺冪等鍵、無效付款方式
+
+**IC-12 API：付款被拒、缺冪等鍵、無效付款方式**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-12|
+|測試函式|`test_fr22_declined_card_is_200_failed_and_missing_key_is_400`（tests/api/test_api.py）|
+|對應需求|FR-22、BR-09|
+|測試類別／技術|黑箱（等價分割、失敗情境）|
+|測試目的|驗證付款的錯誤處理與回應格式。|
+|前置條件|1 位已登入會員；已建立待付款訂單。|
+|測試步驟|1. 不帶 Idempotency-Key 付款<br>2. 帶 key 並使用拒付測試卡<br>3. 使用不存在的付款方式 CASH|
+|預期結果|1 → HTTP 400；2 → HTTP 200，狀態 FAILED、原因 CARD_DECLINED，訂單維持 PENDING_PAYMENT；3 → HTTP 400。|
+|實際結果|與預期一致：1 passed in 0.86s|
+|測試結果|成功|
+|執行輸出|![IC-12](test-evidence/figs/ic_IC-12.png)|
+
+### （IC-13）API：時段被預約、超過容量、缺少時區
+
+**IC-13 API：時段被預約、超過容量、缺少時區**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-13|
+|測試函式|`test_fr21_slot_taken_is_409_and_limit_is_409`（tests/api/test_api.py）|
+|對應需求|FR-21、BR-03、BR-04|
+|測試類別／技術|黑箱（等價分割、失敗情境）|
+|測試目的|驗證建立訂單的錯誤碼與 HTTP 狀態碼對應。|
+|前置條件|2 位會員 a、b；同一空間。|
+|測試步驟|1. a 預約某時段<br>2. b 預約同一時段<br>3. b 以超過容量的人數預約另一時段<br>4. b 送出缺少時區的開始時間|
+|預期結果|1 → 201；2 → 409 SLOT_TAKEN；3 → 422 OVER_CAPACITY；4 → 400。|
+|實際結果|與預期一致：1 passed in 1.11s|
+|測試結果|成功|
+|執行輸出|![IC-13](test-evidence/figs/ic_IC-13.png)|
+
+### （IC-14）API：他人的訂單回 404
+
+**IC-14 API：他人的訂單回 404**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-14|
+|測試函式|`test_other_users_booking_is_404_not_403`（tests/api/test_api.py）|
+|對應需求|規則 4（資料所有權）|
+|測試類別／技術|黑箱（權限）|
+|測試目的|驗證資料所有權在後端檢查，且不洩漏資源是否存在（回 404 而不是 403）。|
+|前置條件|會員 owner 已有已付款訂單；另一會員 other 登入。|
+|測試步驟|other 對 owner 的訂單呼叫：查詢詳細、取消試算、取消、評論|
+|預期結果|4 個請求都回 404，錯誤碼 NOT_FOUND。|
+|實際結果|與預期一致：1 passed in 1.24s|
+|測試結果|成功|
+|執行輸出|![IC-14](test-evidence/figs/ic_IC-14.png)|
+
+### （IC-15）API：CSRF 保護
+
+**IC-15 API：CSRF 保護**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-15|
+|測試函式|`test_csrf_token_required_when_enabled`（tests/api/test_api.py）|
+|對應需求|NFR-02（安全）|
+|測試類別／技術|黑箱（安全、失敗情境）|
+|測試目的|驗證啟用 CSRF 時，沒有 token 的寫入請求被拒絕。|
+|前置條件|啟用 WTF_CSRF_ENABLED；1 位會員。|
+|測試步驟|1. 不帶 token 登入<br>2. 先取得 /auth/csrf 的 token，再以 X-CSRFToken 標頭登入|
+|預期結果|1 → 403 FORBIDDEN；2 → 200。|
+|實際結果|與預期一致：1 passed in 0.81s|
+|測試結果|成功|
+|執行輸出|![IC-15](test-evidence/figs/ic_IC-15.png)|
+
+### （IC-16）API：登入限流
+
+**IC-16 API：登入限流**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-16|
+|測試函式|`test_nfr02_login_is_rate_limited`（tests/api/test_api.py）|
+|對應需求|NFR-02|
+|測試類別／技術|黑箱（邊界值）|
+|測試目的|驗證每個 IP 每分鐘登入 10 次的限制。測試環境預設關閉限流，因此另建一個啟用限流的應用程式實例。|
+|前置條件|啟用限流（記憶體儲存）；使用不同 Email 避免觸發帳號鎖定（BR-22）。|
+|測試步驟|連續送出 11 次登入（皆為錯誤密碼）|
+|預期結果|前 10 次回 401，第 11 次回 429，錯誤碼 RATE_LIMITED。|
+|實際結果|與預期一致：1 passed in 1.76s|
+|測試結果|成功|
+|執行輸出|![IC-16](test-evidence/figs/ic_IC-16.png)|
+
+### （IC-17）API：管理員訂單處理與部分退款
+
+**IC-17 API：管理員訂單處理與部分退款**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-17|
+|測試函式|`test_admin_booking_handling_via_api`（tests/api/test_api.py）|
+|對應需求|FR-44、FR-45、BR-13、BR-17|
+|測試類別／技術|黑箱（使用案例、冪等、失敗情境）|
+|測試目的|驗證管理員後台對訂單的查詢、紀錄與部分退款（含冪等與上限）。|
+|前置條件|會員已有已付款訂單（10:00–12:00）；以管理員登入。|
+|測試步驟|1. 依 Email 與狀態搜尋<br>2. 查詳細與狀態紀錄<br>3. 不帶冪等鍵退款 NT$100<br>4. 帶鍵 r1 退款兩次<br>5. 退款 NT$9999|
+|預期結果|搜尋 1 筆；紀錄依序為 CREATE、PAY；3 → 400；4 → 兩次皆 201 且回傳同一筆付款編號（冪等）；5 → 422 REFUND_EXCEEDS_PAID。|
+|實際結果|與預期一致：1 passed in 1.34s|
+|測試結果|成功|
+|執行輸出|![IC-17](test-evidence/figs/ic_IC-17.png)|
+
+### （IC-18）改期遇到時段被佔用整筆回滾
+
+**IC-18 改期遇到時段被佔用整筆回滾**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-18|
+|測試函式|`test_br14_slot_taken_rolls_back`（tests/unit/test_booking_reschedule_review.py）|
+|對應需求|BR-14、BR-03|
+|測試類別／技術|黑箱＋白箱（失敗情境、交易）|
+|測試目的|驗證改期是單一交易：新時段已被預約時，原訂單完全不變。|
+|前置條件|會員 a 有 2 號 10–12 的訂單；會員 b 已預約 3 號 10–12。|
+|測試步驟|a 把訂單改期到 3 號 11–13（與 b 的訂單重疊）|
+|預期結果|回 SLOT_TAKEN；a 的訂單開始時間仍為 2 號 10:00，改期次數仍為 0。|
+|實際結果|與預期一致：1 passed in 0.92s|
+|測試結果|成功|
+|執行輸出|![IC-18](test-evidence/figs/ic_IC-18.png)|
+
+### （IC-19）重送相同冪等鍵只扣款一次
+
+**IC-19 重送相同冪等鍵只扣款一次**
+
+|項目|內容|
+|---|---|
+|案例編號|IC-19|
+|測試函式|`test_br09_same_idempotency_key_charges_once`（tests/unit/test_booking_pay_cancel.py）|
+|對應需求|BR-09|
+|測試類別／技術|黑箱＋白箱（冪等）|
+|測試目的|驗證付款的冪等設計（非併發的重送情境，與 IC-04 的併發情境互補）。|
+|前置條件|已建立待付款訂單。|
+|測試步驟|依序以相同冪等鍵 same 付款兩次|
+|預期結果|兩次都回 SUCCESS；付款紀錄只有 1 筆；確認信只寄 1 封。|
+|實際結果|與預期一致：1 passed in 0.75s|
+|測試結果|成功|
+|執行輸出|![IC-19](test-evidence/figs/ic_IC-19.png)|
+
 # 肆、系統測試（端對端）
 
 | 編號 | 情境 | 涵蓋需求 | 桌面 | 手機 |
