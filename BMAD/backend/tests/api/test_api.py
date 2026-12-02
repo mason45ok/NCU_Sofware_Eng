@@ -234,6 +234,7 @@ def test_public_catalog_endpoints(client, space_id):
 
 # ---------- 預約流程 ----------
 def test_full_booking_flow_via_api(client, make_user, space_id, mailer):
+    """FR-20（預約前確認試算）、FR-21、FR-22、FR-30（列表分頁籤）、FR-31（詳細與房間密碼狀態）、FR-32。"""
     make_user()
     login(client)
     quote = client.post(f"{API}/bookings/quote", json=slot_body(space_id, 2, 10, 13)).get_json()
@@ -305,6 +306,7 @@ def test_fr21_slot_taken_is_409_and_limit_is_409(client, make_user, space_id):
 
 
 def test_fr33_reschedule_and_review_via_api(client, make_user, space_id, services, clock):
+    """FR-33（改期）、FR-34（評論，BR-16）。"""
     make_user()
     login(client)
     booking_id = create_and_pay(client, space_id, 2, 10, 12)
@@ -344,6 +346,7 @@ def test_fr15_favorites_api(client, make_user, space_id):
 
 # ---------- 管理後台 ----------
 def test_admin_booking_handling_via_api(client, make_user, admin, space_id):
+    """FR-44、FR-45（取消、代為改期、部分退款）、FR-46（會員狀態）、BR-13、17、19。"""
     member = make_user("member@test.local")
     login(client, "member@test.local")
     booking_id = create_and_pay(client, space_id, 2, 10, 12)
@@ -442,6 +445,7 @@ def test_admin_space_status_returns_affected_and_photo_upload(client, make_user,
 
 
 def test_admin_notifications_list_and_retry(client, make_user, admin, space_id, mailer):
+    """FR-48：通知紀錄依狀態查詢，失敗者可重試（BR-26）。"""
     make_user("member@test.local")
     login(client, "member@test.local")
     mailer.fail = True

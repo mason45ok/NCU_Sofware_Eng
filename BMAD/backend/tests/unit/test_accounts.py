@@ -266,6 +266,7 @@ def test_br20_non_admin_and_admin_targets_are_rejected(services, make_user, admi
 
 
 def test_br21_freeze_inactive_users_after_180_days(services, make_user, admin):
+    """FR-54、BR-21：180 天未登入自動凍結（含從未登入者、管理員不受影響、冪等）。"""
     old = NOW - timedelta(days=181)
     recent = NOW - timedelta(days=179)
     make_user("old@test.local", last_login_at=old)

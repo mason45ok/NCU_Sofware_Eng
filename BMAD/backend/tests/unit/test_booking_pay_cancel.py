@@ -29,6 +29,38 @@ def test_br10_pay_success_confirms_issues_code_and_sends_mail(
     assert [log.action for log in fresh(created.booking_id).logs] == ["CREATE", "PAY"]
 
 
+def test_fr23_confirmation_mail_contains_all_required_fields(
+    services, make_user, mailer, space_id
+):
+    """FR-23：確認信含訂單編號、空間、場館地址、時段、金額、房間密碼與有效時間、進入方式、支援電話。"""
+    user = make_user()
+    dto = booked(services, user, space_id)
+    body = mailer.sent[0][2]
+    code = fresh(dto.booking_id).access_code
+    booking = fresh(dto.booking_id)
+    branch = booking.space.branch
+    for expected in (
+        booking.booking_no,
+        booking.space.name,
+        branch.address,
+        branch.phone,
+        "NT$ 600",
+        f"房間密碼：{code.code}",
+        "有效時間",
+    ):
+        assert expected in body, expected
+    if booking.space.entry_guide:
+        assert "進入方式" in body
+
+
+def test_fr23_declined_payment_sends_no_confirmation_mail(services, make_user, mailer, space_id):
+    """FR-23 失敗情境：付款失敗不寄確認信。"""
+    user = make_user()
+    created = services.bookings.create(user, req(space_id))
+    result = services.bookings.pay(user, created.booking_id, "CREDIT_CARD", CARD_DECLINED, "k-d")
+    assert result.status == "FAILED" and mailer.sent == []
+
+
 def test_br09_declined_card_keeps_pending_and_allows_retry(services, make_user, space_id):
     user = make_user()
     created = services.bookings.create(user, req(space_id))
@@ -298,6 +330,7 @@ def test_br15_fr51_complete_finished(services, make_user, clock, space_id):
 
 # ---------- 通知 ----------
 def test_br26_mail_failure_is_logged_and_retried(services, make_user, mailer, space_id):
+    """FR-55、BR-26：寄信失敗記錄於通知紀錄，可重試。"""
     user = make_user()
     mailer.fail = True
     dto = booked(services, user, space_id)  # 寄信失敗不影響付款結果

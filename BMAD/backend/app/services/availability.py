@@ -51,7 +51,6 @@ class AvailabilityService:
                     Booking.end_at > open_at,
                 )
             )
-            .tuples()
             .all()
         )
         earliest = next_full_hour(now)

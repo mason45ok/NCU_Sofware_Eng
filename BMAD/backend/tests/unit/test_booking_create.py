@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from app.extensions import db
-from app.models import Space
+from app.models import Booking, Space
 from app.utils.time import local_date
 from tests.conftest import NOW
 from tests.helpers import booked, error_code, fresh, req
@@ -130,3 +130,44 @@ def test_fr14_availability_marks_booked_and_past_slots(services, make_user, spac
     assert by_hour[11] == "AVAILABLE"
     assert by_hour[14] == by_hour[15] == "BOOKED"
     assert by_hour[16] == "AVAILABLE"
+
+
+class _PgError(Exception):
+    """模擬 psycopg 例外：只需要 sqlstate 屬性。"""
+
+    def __init__(self, sqlstate: str):
+        super().__init__(sqlstate)
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "expected"),
+    [("40P01", "SLOT_TAKEN"), ("23P01", None)],
+)
+def test_br03_deadlock_at_exclusion_check_is_slot_taken(
+    services, make_user, space_id, monkeypatch, sqlstate, expected
+):
+    """BR-03（白箱）：排除約束檢查時的死結（40P01）視為時段被搶走，回 SLOT_TAKEN（409）。
+
+    壓力測試曾因此出現 500；真實死結難以穩定重現，這裡直接模擬資料庫回報。
+    其他 OperationalError（此處以非死結代碼示範）不應被吞掉。
+    """
+    from sqlalchemy.exc import OperationalError
+
+    user = make_user()
+
+    repo = services.bookings.repo
+    real_flush = repo.flush
+
+    def boom():
+        # 只在新增訂單那次 flush 失敗；建立訂單前的其他 flush（取得編號等）照常執行
+        if any(isinstance(o, Booking) for o in db.session.new):
+            raise OperationalError("INSERT ...", {}, _PgError(sqlstate))
+        real_flush()
+
+    monkeypatch.setattr(repo, "flush", boom)
+    if expected:
+        assert error_code(services.bookings.create, user, req(space_id)) == expected
+    else:
+        with pytest.raises(OperationalError):
+            services.bookings.create(user, req(space_id))

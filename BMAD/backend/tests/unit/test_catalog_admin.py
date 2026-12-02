@@ -161,11 +161,12 @@ def test_fr42_photo_upload_validation_order_and_delete(services, space_id):
             space_id, FileStorage(BytesIO(data), filename=name)
         )
 
-    first, second = upload("a.png", PNG), upload("b.PNG", PNG)
+    # 原檔名用不易與隨機檔名（uuid 十六進位）巧合的字串，避免 uuid 以 a 結尾時誤判
+    first, second = upload("orig-name-xyz.png", PNG), upload("b.PNG", PNG)
     assert (first.sort_order, second.sort_order) == (0, 1)
     assert (
         first.image_url.startswith(f"/uploads/spaces/{space_id}/")
-        and "a.png" not in first.image_url
+        and "orig-name-xyz" not in first.image_url
     )
     for bad_name, data in (
         ("x.gif", PNG),

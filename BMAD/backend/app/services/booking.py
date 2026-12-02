@@ -10,7 +10,7 @@ from __future__ import annotations
 import functools
 from datetime import timedelta
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from ..errors import (
     BusinessRuleError,
@@ -80,6 +80,11 @@ def _is_exclusion_violation(exc: IntegrityError) -> bool:
     return getattr(exc.orig, "sqlstate", None) == "23P01"
 
 
+def _is_deadlock(exc: OperationalError) -> bool:
+    """PostgreSQL 40P01。多人同時插入重疊時段，排除約束檢查會互等，資料庫擇一終止。"""
+    return getattr(exc.orig, "sqlstate", None) == "40P01"
+
+
 class BookingService:
     def __init__(
         self,
@@ -105,7 +110,13 @@ class BookingService:
 
     # ================= 共用 =================
     def _lock(self, booking_id: int, owner_id: int | None = None) -> Booking:
-        """鎖定訂單列（FOR UPDATE）；owner_id 不符一律回 404（不透露存在與否）。"""
+        """鎖定訂單列（FOR UPDATE）；owner_id 不符一律回 404（不透露存在與否）。
+
+        會員操作須先鎖會員列再鎖訂單，與建立訂單（先鎖會員列、再因排除約束等待訂單）
+        的加鎖順序一致；順序相反會死結（壓力測試發現，見併發回歸測試）。
+        """
+        if owner_id is not None:
+            self.repo.get_user_locked(owner_id)
         booking = self.repo.get_locked(booking_id)
         if booking is None or (owner_id is not None and booking.user_id != owner_id):
             raise NotFoundError()
@@ -248,6 +259,11 @@ class BookingService:
             self.repo.flush()  # 重疊由資料庫排除約束保證
         except IntegrityError as exc:
             if _is_exclusion_violation(exc):
+                raise ConflictError("SLOT_TAKEN") from exc
+            raise
+        except OperationalError as exc:
+            # 與另一筆同時段的訂單互等而被終止，等同時段被搶走
+            if _is_deadlock(exc):
                 raise ConflictError("SLOT_TAKEN") from exc
             raise
         self.repo.commit()

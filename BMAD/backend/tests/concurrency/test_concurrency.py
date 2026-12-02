@@ -148,3 +148,54 @@ def test_concurrent_cancel_refunds_once(app, services, make_user, space_id):
         db.session.scalar(select(func.count()).select_from(Payment).where(Payment.type == "REFUND"))
         == 1
     )
+
+
+def test_nfr03_member_cancel_and_rebook_same_slot_do_not_deadlock(
+    app, services, make_user, space_id
+):
+    """回歸測試（壓力測試發現的死結）：同一會員同時取消某時段並重新預約同一時段。
+
+    建立訂單的加鎖順序是「會員列 → 訂單（排除約束）」，取消若是「訂單 → 會員列（外鍵）」
+    順序相反就會死結（DeadlockDetected → 500）。兩者須一致：先鎖會員列。
+    """
+    user = make_user()
+    for _ in range(15):
+        first = services.bookings.create(user, req(space_id, 2, 10, 12))
+        db.session.commit()
+        results = run_parallel(
+            app,
+            [
+                lambda bid=first.booking_id: services.bookings.cancel_by_member(user, bid),
+                lambda: services.bookings.create(user, req(space_id, 2, 10, 12)),
+            ],
+        )
+        # 取消一定成功；重新預約成功或因時段尚未釋出得 SLOT_TAKEN，絕不可是未處理的資料庫例外
+        assert results[0][0] == "ok"
+        assert results[1][0] == "ok" or results[1][1] == "SLOT_TAKEN"
+        db.session.expire_all()
+        for b in db.session.scalars(select(Booking).where(Booking.status == "PENDING_PAYMENT")):
+            services.bookings.cancel_by_member(user, b.booking_id)
+        db.session.commit()
+
+
+def test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock(
+    app, services, make_user, space_id
+):
+    """回歸測試（壓力測試 300 人以上出現 500）：多人同時插入同一時段時，
+
+    PostgreSQL 的排除約束檢查可能讓兩個交易互等而回報 DeadlockDetected（40P01）。
+    這等同「時段被搶走」，須回 SLOT_TAKEN（409），不可是 500。重複多輪以提高重現機率。
+    """
+    users = [make_user(f"r{i}@test.local") for i in range(24)]
+    for day in range(2, 12):
+        jobs = [
+            lambda u=u, d=day: services.bookings.create(u, req(space_id, d, 10, 12)) for u in users
+        ]
+        results = run_parallel(app, jobs)
+        assert Counter(r[0] for r in results) == {"ok": 1, "error": len(users) - 1}
+        assert {r[1] for r in results if r[0] == "error"} == {"SLOT_TAKEN"}
+        # 取消贏家的訂單，避免同一人累積超過 3 筆待付款而觸發 BR-06（PENDING_LIMIT）
+        winner = next(r[1] for r in results if r[0] == "ok")
+        winner_user = next(u for u in users if u.user_id == winner.user_id)
+        services.bookings.cancel_by_member(winner_user, winner.booking_id)
+        db.session.commit()
