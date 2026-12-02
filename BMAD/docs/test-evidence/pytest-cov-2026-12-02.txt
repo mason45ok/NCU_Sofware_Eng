@@ -1,0 +1,88 @@
+........................................................................ [ 29%]
+........................................................................ [ 59%]
+........................................................................ [ 88%]
+...........................                                              [100%]
+=============================== warnings summary ===============================
+tests/api/test_api.py::test_public_catalog_endpoints
+tests/unit/test_booking_create.py::test_fr14_availability_marks_booked_and_past_slots
+  /app/backend/app/services/availability.py:54: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name                                        Stmts   Miss Branch BrPart  Cover
+-----------------------------------------------------------------------------
+app/__init__.py                                36      3      4      2    88%
+app/adapters/__init__.py                        0      0      0      0   100%
+app/adapters/identity/__init__.py               3      0      0      0   100%
+app/adapters/identity/base.py                   9      0      0      0   100%
+app/adapters/identity/factory.py               12      0      2      0   100%
+app/adapters/identity/google_authlib.py        13      0      0      0   100%
+app/adapters/identity/google_mock.py           13      0      0      0   100%
+app/adapters/payment/__init__.py                3      0      0      0   100%
+app/adapters/payment/base.py                   10      0      0      0   100%
+app/adapters/payment/factory.py                24      0      2      0   100%
+app/adapters/payment/simulated_card.py          9      0      2      0   100%
+app/adapters/payment/simulated_linepay.py       5      0      0      0   100%
+app/blueprints/__init__.py                      7      0      4      1    91%
+app/blueprints/_common.py                      58      5     18      5    87%
+app/blueprints/admin.py                       115     25      0      0    78%
+app/blueprints/auth.py                         98     12      8      0    89%
+app/blueprints/bookings.py                     44      0      0      0   100%
+app/blueprints/catalog.py                      28      0      0      0   100%
+app/blueprints/dev.py                          11      0      0      0   100%
+app/blueprints/me.py                           39      2      0      0    95%
+app/cli.py                                     17      6      0      0    65%
+app/config.py                                  35      0      0      0   100%
+app/errors.py                                  42      3      0      0    93%
+app/extensions.py                              11      0      0      0   100%
+app/jobs/__init__.py                           16     16      0      0     0%
+app/jobs/scheduler.py                          19     19      2      0     0%
+app/mail/__init__.py                            0      0      0      0   100%
+app/mail/sender.py                             24     11      4      0    54%
+app/mail/templates.py                          43      0     16      3    95%
+app/models/__init__.py                          6      0      0      0   100%
+app/models/booking.py                         112      1      8      0    99%
+app/models/columns.py                           4      0      0      0   100%
+app/models/enums.py                            70      0      0      0   100%
+app/models/interaction.py                      37      0      0      0   100%
+app/models/user.py                             67      2      0      0    97%
+app/models/venue.py                            79      1      0      0    99%
+app/policies/__init__.py                        2      0      0      0   100%
+app/policies/booking_rules.py                  29      0      8      0   100%
+app/policies/pricing.py                         4      0      0      0   100%
+app/policies/refund.py                         21      0      4      0   100%
+app/repositories/__init__.py                    2      0      0      0   100%
+app/repositories/booking_repository.py         46      0      0      0   100%
+app/schemas/__init__.py                         0      0      0      0   100%
+app/schemas/account.py                         48      0      0      0   100%
+app/schemas/admin.py                          119      0      0      0   100%
+app/schemas/base.py                            18      0      0      0   100%
+app/schemas/booking.py                        105      0      0      0   100%
+app/schemas/catalog.py                        112      0      0      0   100%
+app/security/__init__.py                        0      0      0      0   100%
+app/security/passwords.py                      14      0      0      0   100%
+app/security/permissions.py                    27      0      6      0   100%
+app/security/tokens.py                         10      0      0      0   100%
+app/services/__init__.py                       48      0      0      0   100%
+app/services/access_code.py                    41      1      8      2    94%
+app/services/admin_booking.py                  48      1     14      1    97%
+app/services/admin_catalog.py                 182     31     60     17    79%
+app/services/admin_user.py                     48      3     18      3    91%
+app/services/auth.py                           83      4     18      4    92%
+app/services/availability.py                   55      3     22      3    92%
+app/services/booking.py                       328     21    112     16    91%
+app/services/catalog.py                        95      2     32      2    97%
+app/services/favorite.py                       23      0      2      0   100%
+app/services/google_auth.py                    49      3     14      3    90%
+app/services/notification.py                   79      3     16      4    93%
+app/services/password.py                      122      4     32      4    95%
+app/services/payment.py                        35      1      2      1    95%
+app/services/review.py                         56      5     10      2    89%
+app/utils/__init__.py                           0      0      0      0   100%
+app/utils/clock.py                             13      1      0      0    92%
+app/utils/time.py                              28      4      4      1    78%
+-----------------------------------------------------------------------------
+TOTAL                                        3009    193    452     74    92%

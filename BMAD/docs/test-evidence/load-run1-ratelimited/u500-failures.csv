@@ -1,0 +1,3 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,/bookings (race),CatchResponseError('非預期狀態 401'),7091,2026-12-02T07:12:15Z,2026-12-02T07:13:38Z
+POST,/api/v1/auth/login,HTTPError('429 Client Error: TOO MANY REQUESTS for url: /api/v1/auth/login'),220,2026-12-02T07:12:14Z,2026-12-02T07:12:34Z

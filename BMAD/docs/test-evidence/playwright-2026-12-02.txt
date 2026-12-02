@@ -1,0 +1,17 @@
+
+Running 12 tests using 1 worker
+
+  ok  1 [desktop] › tests\admin-flow.spec.ts:13:1 › 管理員查詢會員、凍結需填原因、解除後恢復 (2.2s)
+  ok  2 [desktop] › tests\admin-flow.spec.ts:36:1 › 一般會員不能進入後台（權限） (1.2s)
+  ok  3 [desktop] › tests\booking-flow.spec.ts:5:1 › 會員從搜尋到預約、付款、取消 (2.8s)
+  ok  4 [desktop] › tests\member-flow.spec.ts:12:1 › 未登入者可瀏覽空間，但看不到收藏按鈕 (541ms)
+  ok  5 [desktop] › tests\member-flow.spec.ts:18:1 › 搜尋：依縣市篩選後，結果都屬於該縣市 (614ms)
+  ok  6 [desktop] › tests\member-flow.spec.ts:28:1 › 收藏與取消收藏（FR-15） (1.2s)
+  ok  7 [mobile] › tests\admin-flow.spec.ts:13:1 › 管理員查詢會員、凍結需填原因、解除後恢復 (2.1s)
+  ok  8 [mobile] › tests\admin-flow.spec.ts:36:1 › 一般會員不能進入後台（權限） (996ms)
+  ok  9 [mobile] › tests\booking-flow.spec.ts:5:1 › 會員從搜尋到預約、付款、取消 (2.5s)
+  ok 10 [mobile] › tests\member-flow.spec.ts:12:1 › 未登入者可瀏覽空間，但看不到收藏按鈕 (731ms)
+  ok 11 [mobile] › tests\member-flow.spec.ts:18:1 › 搜尋：依縣市篩選後，結果都屬於該縣市 (549ms)
+  ok 12 [mobile] › tests\member-flow.spec.ts:28:1 › 收藏與取消收藏（FR-15） (1.2s)
+
+  12 passed (19.6s)

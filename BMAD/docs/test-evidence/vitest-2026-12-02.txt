@@ -1,0 +1,14 @@
+
+ RUN  v2.1.9 D:/Data_D_drive/001_NCU_Master/Master_1/BMAD/frontend
+
+ ✓ src/api/client.test.ts (7 tests) 26ms
+ ✓ src/lib/format.test.ts (7 tests) 89ms
+ ✓ src/components/common.test.tsx (8 tests) 234ms
+ ✓ src/components/SlotGrid.test.tsx (6 tests) 451ms
+   ✓ SlotGrid > 已被預約與已過去的格子無法點選，點選後標示已選 445ms
+
+ Test Files  4 passed (4)
+      Tests  28 passed (28)
+   Start at  15:53:19
+   Duration  5.51s (transform 531ms, setup 1.11s, collect 5.53s, tests 800ms, environment 5.57s, prepare 969ms)
+

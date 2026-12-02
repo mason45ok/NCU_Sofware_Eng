@@ -311,6 +311,8 @@ flowchart LR
 
 所有寫入流程在 Service 中以單一資料庫交易完成；寄信等外部動作在交易**提交後**才執行，失敗不影響訂單結果，只記錄於 notification_logs。以下流程的主控者都是 `BookingService`（第 3 節規則 2）。
 
+**加鎖順序（避免死結）**：會員操作訂單（付款、取消、改期、評論等，`BookingService._lock(booking_id, owner_id)`）一律「先鎖會員列、再鎖訂單列」，與建立訂單（先鎖會員列，之後因排除約束等待其他訂單）的順序一致；順序相反時，同一會員同時取消與重新預約同一時段會死結（2026-12-02 壓力測試發現）。管理員操作只鎖訂單列。
+
 ### 6.1 建立訂單（FR-21）：`BookingService.create()`
 
 1. 以 `SELECT ... FOR UPDATE` 鎖定使用者列（防止同一人併發突破上限）。
@@ -318,7 +320,7 @@ flowchart LR
 3. 計算該使用者 `status = 'PENDING_PAYMENT' AND expires_at > now()` 的筆數（BR-06）。
 4. 檢查 BR-01、02、04、05；以 `pricing` 計算金額（BR-07）。
 5. INSERT 訂單；`Booking.transition()` 產生 CREATE 狀態紀錄。
-6. 若違反排除約束 `ex_bookings_no_overlap`，回滾並回傳 409 `SLOT_TAKEN`。
+6. 若違反排除約束 `ex_bookings_no_overlap`（SQLSTATE 23P01），回滾並回傳 409 `SLOT_TAKEN`。多人同時插入重疊時段時，排除約束檢查可能讓兩個交易互等，PostgreSQL 擇一以死結（40P01）終止；這等同「時段被搶走」，同樣回傳 409 `SLOT_TAKEN`（2026-12-02 壓力測試發現原本回 500 後修正）。
 
 正確性由第 6 步的資料庫約束保證；第 2 步只是為了即時釋出逾時時段與正確計算上限，不負責防重疊。
 
@@ -418,7 +420,9 @@ UPLOAD_DIR=/data/uploads
 | 併發 | pytest＋實際 PostgreSQL＋多執行緒 | 同時段 20 筆併發預約只成立 1 筆；同一訂單併發付款只成功 1 次；付款與逾時排程競爭；同一人併發突破待付款上限 |
 | 前端 | Vitest＋Testing Library | 時段格選取、表單驗證、錯誤狀態顯示 |
 | 端對端 | Playwright | 完整流程：註冊 → 驗證 → 搜尋 → 預約 → 付款 → 取消；管理員停用空間並取消受影響訂單 |
-| 壓力 | Locust | 搜尋 100 位併發使用者；同時段搶訂 |
+| 壓力 | Locust | 階梯加壓（50～800 人）：搜尋、詳細頁、時段與同時段搶訂；登入限流（每 IP 每分鐘 10 次）會擋住同一 IP 的虛擬使用者，壓測改用 `backend/tests/load/wsgi_load.py`（關閉限流）。結果見文件 (f) |
+
+測試方法分為黑箱（API、e2e、壓力；等價分割、邊界值、決策表、狀態轉換）與白箱（單元、併發、架構測試；以 `pytest --cov-branch` 看語句與分支覆蓋率），詳見 `docs/E-測試計畫.md`。
 
 測試資料庫使用 Compose 中的 PostgreSQL（獨立的 `judian_test` 資料庫），每個測試以交易回滾或重建資料表隔離。未實際執行的測試不得在報告中標示為通過。
 
