@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { dateAfter, resetRateLimit } from './helpers';
 
 // 主流程（FR-03、FR-10、FR-13、FR-14、FR-20～22、FR-32）：登入 → 搜尋 → 預約 → 付款失敗 → 重付成功 → 取消。
 // 種子資料有 50 筆空間且分頁，不依賴特定空間名稱，改點第一張空間卡片。
+test.beforeEach(() => resetRateLimit());
+
 test('會員從搜尋到預約、付款、取消', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill('user1@judian.local');
@@ -11,7 +14,9 @@ test('會員從搜尋到預約、付款、取消', async ({ page }) => {
 
   await page.goto('/spaces');
   await page.locator('a[href^="/spaces/"]').first().click();
-  await page.getByRole('button', { name: /可預約/ }).first().click();
+  // 不用預設的今天：晚上執行時今天的時段已全部過去
+  await page.getByLabel('日期').fill(dateAfter(5));
+  await page.getByRole('button', { name: /，可預約/ }).first().click();
   await expect(page.getByText(/NT\$/)).toBeVisible();
   await page.getByRole('button', { name: '預約', exact: true }).click();
   await page.getByRole('button', { name: '送出預約並前往付款' }).click();

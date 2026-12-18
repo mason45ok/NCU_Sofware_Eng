@@ -1,6 +1,7 @@
 // 文件 (f) 單元測試個案的畫面擷取：實際操作系統並截圖，同時記錄各步驟是否符合預期。
 // 執行：node capture/capture.mjs（系統需已啟動並 seed；會建立 1 個測試會員，並預約後取消）
 import { chromium } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -34,6 +35,8 @@ async function shot(page, id) {
 }
 
 async function tc(id, name, fn) {
+  // 所有個案來自同一 IP，清掉登入限流計數
+  execFileSync('docker', ['compose', 'exec', '-T', 'redis', 'redis-cli', 'flushall'], { cwd: '..' });
   const page = await newPage();
   try {
     await fn(page);
