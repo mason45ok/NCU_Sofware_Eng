@@ -1,0 +1,57 @@
+
+> judian-frontend@0.1.0 test
+> vitest run --reporter=verbose
+
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/Data_D_drive/001_NCU_Master/Master_1/BMAD/frontend[39m
+
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22mGET 不帶 CSRF，查詢參數略過空值並把陣列用逗號串接
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22m修改請求先取得 CSRF token 並帶上 X-CSRFToken，之後沿用
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22m錯誤回應轉為 ApiError，帶錯誤碼、訊息與狀態碼
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22m非預期的錯誤格式：UNKNOWN 與預設訊息
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22m403 FORBIDDEN 時重新取得 CSRF 並重試一次
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22m重試仍失敗就丟出錯誤，不無限重試
+ [32m✓[39m src/api/client.test.ts[2m > [22mAPI 用戶端（E1-S3：統一錯誤格式與 CSRF）[2m > [22mnewKey 每次不同（BR-09：每個操作一個冪等鍵）
+ [32m✓[39m src/lib/format.test.ts[2m > [22m時間格式（NFR：畫面一律 Asia/Taipei）[2m > [22mUTC 時間轉為台北當地並加上星期
+ [32m✓[39m src/lib/format.test.ts[2m > [22m時間格式（NFR：畫面一律 Asia/Taipei）[2m > [22m跨日：UTC 17:00 為台北隔天 01:00
+ [32m✓[39m src/lib/format.test.ts[2m > [22m時間格式（NFR：畫面一律 Asia/Taipei）[2m > [22mformatRange 結束只顯示時間
+ [32m✓[39m src/lib/format.test.ts[2m > [22m時間格式（NFR：畫面一律 Asia/Taipei）[2m > [22mlocalIso 把台北整點轉成含時區的 ISO 8601
+ [32m✓[39m src/lib/format.test.ts[2m > [22m時間格式（NFR：畫面一律 Asia/Taipei）[2m > [22maddDays 跨月、可為負數
+ [32m✓[39m src/lib/format.test.ts[2m > [22m金額格式（金額由後端計算，前端只顯示）[2m > [22m千分位
+ [32m✓[39m src/lib/format.test.ts[2m > [22m訂單狀態對照[2m > [22m涵蓋後端全部五種狀態
+ [32m✓[39m src/components/common.test.tsx[2m > [22m共用元件[2m > [22mQueryState：載入中不顯示內容
+ [32m✓[39m src/components/common.test.tsx[2m > [22m共用元件[2m > [22mQueryState：錯誤時顯示錯誤訊息（告知下一步）
+ [32m✓[39m src/components/common.test.tsx[2m > [22m共用元件[2m > [22mQueryState：正常時顯示內容
+ [32m✓[39m src/components/common.test.tsx[2m > [22m共用元件[2m > [22mErrorAlert：沒有錯誤不顯示；未知錯誤用預設訊息
+ [32m✓[39m src/components/common.test.tsx[2m > [22m共用元件[2m > [22mEmpty 顯示文字
+ [32m✓[39m src/components/common.test.tsx[2m > [22m共用元件[2m > [22mStatusBadge：已知狀態顯示中文，未知狀態顯示原文
+ [32m✓[39m src/components/common.test.tsx[2m > [22museCountdown（BR-08：付款倒數）[2m > [22m回傳剩餘秒數並每秒遞減，到 0 為止
+ [32m✓[39m src/components/common.test.tsx[2m > [22museCountdown（BR-08：付款倒數）[2m > [22m目標已過去或未提供時為 0
+ [32m✓[39m src/components/SlotGrid.test.tsx[2m > [22mnextSelection（FR-14、PRD 第 8 節）[2m > [22m第一次點選為單一小時
+ [32m✓[39m src/components/SlotGrid.test.tsx[2m > [22mnextSelection（FR-14、PRD 第 8 節）[2m > [22m第二次點選較晚的格子，中間自動連續選取
+ [32m✓[39m src/components/SlotGrid.test.tsx[2m > [22mnextSelection（FR-14、PRD 第 8 節）[2m > [22m中間含有已被預約的格子時，改為重新選取
+ [32m✓[39m src/components/SlotGrid.test.tsx[2m > [22mnextSelection（FR-14、PRD 第 8 節）[2m > [22m不可選的格子不會改變選取
+ [32m✓[39m src/components/SlotGrid.test.tsx[2m > [22mnextSelection（FR-14、PRD 第 8 節）[2m > [22m點同一格取消選取；已有區間時重新開始
+ [32m✓[39m src/components/SlotGrid.test.tsx[2m > [22mSlotGrid[2m > [22m已被預約與已過去的格子無法點選，點選後標示已選[33m 360[2mms[22m[39m
+[90mstderr[2m | src/pages/pages.test.tsx[2m > [22m[2m表單驗證（FR-01、FR-03、BR-22）[2m > [22m[2m註冊：空白與弱密碼顯示欄位錯誤，且不送出請求
+[22m[39m⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m表單驗證（FR-01、FR-03、BR-22）[2m > [22m註冊：空白與弱密碼顯示欄位錯誤，且不送出請求[33m 456[2mms[22m[39m
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m表單驗證（FR-01、FR-03、BR-22）[2m > [22m註冊：資料正確時送出並顯示「請查收信件」[33m 626[2mms[22m[39m
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m表單驗證（FR-01、FR-03、BR-22）[2m > [22m登入：帳號鎖定時顯示錯誤與剩餘時間（FR-03）[33m 401[2mms[22m[39m
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m預約與付款頁（FR-02、FR-20～22）[2m > [22m未驗證 email 的會員在預約頁看到提示
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m預約與付款頁（FR-02、FR-20～22）[2m > [22m付款遭拒時顯示「卡片遭拒」並可重付（BR-09）
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m預約與付款頁（FR-02、FR-20～22）[2m > [22m超過付款期限顯示「訂單已失效」，沒有付款按鈕（BR-08）
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m訂單詳細與個人資料（FR-31、FR-08）[2m > [22m房間密碼狀態 NOT_YET_VALID 顯示中文且不顯示密碼（BR-11）
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m訂單詳細與個人資料（FR-31、FR-08）[2m > [22m房間密碼狀態 EXPIRED 顯示中文且不顯示密碼（BR-11）
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m訂單詳細與個人資料（FR-31、FR-08）[2m > [22m房間密碼狀態 REVOKED 顯示中文且不顯示密碼（BR-11）
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m訂單詳細與個人資料（FR-31、FR-08）[2m > [22m房間密碼有效時顯示密碼
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m訂單詳細與個人資料（FR-31、FR-08）[2m > [22m只用 Google 登入者顯示「設定密碼」，而不是變更密碼
+ [32m✓[39m src/pages/pages.test.tsx[2m > [22m定位搜尋（FR-11）[2m > [22m拒絕定位時提示改用手動搜尋，搜尋表單仍在
+
+[2m Test Files [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m      Tests [22m [1m[32m40 passed[39m[22m[90m (40)[39m
+[2m   Start at [22m 21:53:58
+[2m   Duration [22m 47.87s[2m (transform 1.35s, setup 19.27s, collect 59.63s, tests 2.90s, environment 78.31s, prepare 5.25s)[22m
+

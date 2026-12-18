@@ -1,0 +1,60 @@
+time,label,cores,vm_busy_pct,gunicorn_cores,locust_cores,api_mem,db_cpu_pct,db_mem,pg_states
+15:08:06,step-50,8,13,0.0,0.0,602.9MiB,9.30,76.1MiB,idle in transaction/Client:3
+15:08:12,step-50,8,20,0.95,0.12,629.4MiB,36.57,77.53MiB,active/-:1 idle/Client:2
+15:08:19,step-50,8,23,0.95,0.14,629.2MiB,33.42,77.41MiB,active/Client:1 idle/Client:1 idle in transaction/-:1
+15:08:25,step-50,8,22,0.97,0.13,629.2MiB,35.53,77.76MiB,idle/Client:2 idle in transaction/Client:1
+15:08:32,step-50,8,22,1.0,0.17,628.8MiB,33.67,78.09MiB,idle/Client:2 idle in transaction/Client:1
+15:08:39,step-50,8,30,1.34,0.17,628.7MiB,19.80,78.24MiB,active/-:1 idle/Client:1 idle in transaction/Client:1
+15:08:45,step-50,8,25,1.09,0.16,628.9MiB,29.68,78.28MiB,idle in transaction/-:1 idle in transaction/Client:2
+15:08:52,step-50,8,14,0.62,0.09,628.8MiB,26.92,78.06MiB,idle/Client:2 idle in transaction/Client:1
+15:08:58,step-50,8,22,1.03,0.15,629.1MiB,30.67,78.44MiB,active/-:1 active/IO:1 idle in transaction/Client:1
+15:09:04,step-50,8,30,1.23,0.19,628.9MiB,15.65,78.87MiB,active/-:1 idle/Client:2
+15:09:11,step-50,8,26,1.13,0.17,629.2MiB,20.23,78.92MiB,idle/Client:2 idle in transaction/Client:1
+15:09:17,step-50,8,17,0.79,0.12,628.7MiB,24.29,79.07MiB,idle/Client:2 idle in transaction/Client:1
+15:09:24,step-50,8,18,0.78,0.13,629.2MiB,44.09,79.25MiB,active/-:1 idle/Client:1 idle in transaction/Client:1
+15:09:31,step-50,8,18,0.72,0.12,628.9MiB,25.47,79.12MiB,idle/Client:2 idle in transaction/Client:1
+15:09:38,step-50,8,0,0.0,0.0,589.6MiB,0.02,79.29MiB,idle/Client:3
+15:09:44,step-200,8,44,2.77,0.13,630.2MiB,31.82,79.66MiB,idle in transaction/Client:3
+15:09:52,step-200,8,44,2.75,0.2,637.3MiB,19.92,79.71MiB,idle in transaction/Client:3
+15:09:59,step-200,8,43,2.09,0.33,637.7MiB,55.73,79.63MiB,idle/Client:1 idle in transaction/Client:1 idle in transaction/IO:1
+15:10:05,step-200,8,44,2.07,0.35,637.4MiB,68.78,79.67MiB,active/-:1 idle/Client:2
+15:10:12,step-200,8,46,2.09,0.35,637.3MiB,56.95,80.15MiB,idle/Client:1 idle in transaction/Client:2
+15:10:19,step-200,8,44,2.09,0.38,637.6MiB,56.10,80.53MiB,idle/Client:1 idle in transaction/Client:2
+15:10:25,step-200,8,43,2.11,0.35,637.6MiB,69.82,80.62MiB,idle in transaction/Client:3
+15:10:32,step-200,8,45,2.11,0.35,637.8MiB,56.59,80.85MiB,idle/Client:1 idle in transaction/Client:2
+15:10:39,step-200,8,40,2.17,0.34,637.9MiB,56.38,81.2MiB,active/IO:1 idle/Client:1 idle in transaction/Client:1
+15:10:45,step-200,8,43,2.12,0.31,638.1MiB,67.22,81.12MiB,active/-:1 idle in transaction/Client:2
+15:10:53,step-200,8,46,2.13,0.36,638MiB,59.29,81.08MiB,active/-:1 idle in transaction/-:1 idle in transaction/Client:1
+15:10:59,step-200,8,43,2.1,0.33,637.9MiB,57.81,81.68MiB,idle in transaction/-:3
+15:11:05,step-200,8,43,2.06,0.33,638.2MiB,56.22,81.52MiB,idle/Client:1 idle in transaction/Client:2
+15:11:12,step-200,8,45,2.07,0.34,589.5MiB,65.67,82.03MiB,idle/Client:3
+15:11:19,step-500,8,1,0.0,0.0,628.7MiB,5.98,82.21MiB,idle in transaction/Client:3
+15:11:25,step-500,8,49,2.93,0.43,636MiB,13.35,82.2MiB,idle in transaction/Client:3
+15:11:31,step-500,8,42,2.61,0.14,645.5MiB,27.28,81.96MiB,idle/Client:1 idle in transaction/Client:2
+15:11:38,step-500,8,44,2.5,0.27,655.5MiB,24.65,82.27MiB,idle in transaction/Client:3
+15:11:45,step-500,8,43,2.49,0.23,655.9MiB,16.27,81.93MiB,idle/Client:1 idle in transaction/Client:2
+15:11:52,step-500,8,42,1.98,0.35,656MiB,57.21,82.32MiB,idle/Client:1 idle in transaction/Client:2
+15:11:59,step-500,8,45,2.11,0.35,656.7MiB,58.89,82.52MiB,idle in transaction/Client:3
+15:12:05,step-500,8,44,2.05,0.36,657.1MiB,58.04,83.22MiB,idle in transaction/Client:3
+15:12:12,step-500,8,43,2.08,0.36,657.2MiB,72.70,83.02MiB,active/-:1 idle/Client:1 idle in transaction/Client:1
+15:12:19,step-500,8,45,2.09,0.37,657.3MiB,57.26,83.29MiB,idle in transaction/Client:3
+15:12:25,step-500,8,44,2.05,0.37,657.6MiB,59.45,83.81MiB,active/-:1 idle/Client:1 idle in transaction/Client:1
+15:12:32,step-500,8,44,2.03,0.35,657.6MiB,58.00,83.62MiB,idle in transaction/-:1 idle in transaction/Client:2
+15:12:39,step-500,8,44,2.0,0.45,657.6MiB,59.32,84.16MiB,idle in transaction/Client:3
+15:12:45,step-500,8,45,2.09,0.38,657.6MiB,60.15,84.03MiB,idle in transaction (aborted)/Client:1 idle in transaction/Client:2
+15:12:53,step-500,8,41,2.09,0.0,589.4MiB,37.10,84.9MiB,idle/Client:3
+15:12:59,step-1000,8,43,2.66,0.18,631.4MiB,29.13,84.34MiB,active/-:1 active/IO:1 idle in transaction/Client:2
+15:13:05,step-1000,8,43,2.69,0.16,640MiB,47.75,84.26MiB,idle in transaction/Client:3
+15:13:12,step-1000,8,42,2.41,0.24,650.8MiB,31.51,84.44MiB,idle in transaction/Client:3
+15:13:18,step-1000,8,43,2.13,0.42,659.6MiB,14.42,85.05MiB,idle/Client:1 idle in transaction/Client:2
+15:13:25,step-1000,8,41,2.79,0.14,669.8MiB,10.58,84.75MiB,idle in transaction/-:1 idle in transaction/Client:2
+15:13:32,step-1000,8,42,2.59,0.27,680.5MiB,30.81,84.96MiB,idle in transaction/Client:3
+15:13:39,step-1000,8,43,2.77,0.16,686.5MiB,6.07,84.98MiB,active/-:1 idle in transaction/Client:2
+15:13:45,step-1000,8,43,2.67,0.13,686.9MiB,25.72,85.2MiB,active/-:1 idle/Client:2
+15:13:52,step-1000,8,43,2.62,0.19,687.5MiB,40.94,84.79MiB,active/-:1 idle/Client:1 idle in transaction/Client:1
+15:14:00,step-1000,8,43,2.49,0.27,688.3MiB,27.30,84.79MiB,idle in transaction/Client:3
+15:14:06,step-1000,8,44,2.04,0.48,688.2MiB,59.63,85.61MiB,active/-:1 idle/Client:1 idle in transaction/Client:1
+15:14:13,step-1000,8,43,2.07,0.43,688.2MiB,60.18,85.57MiB,idle/-:1 idle in transaction/Client:2
+15:14:21,step-1000,8,45,2.07,0.38,688.1MiB,60.11,86.02MiB,idle/Client:1 idle in transaction/Client:2
+15:14:27,step-1000,8,48,1.91,0.56,590.4MiB,62.10,86.12MiB,active/-:1 idle in transaction/-:1 idle in transaction/Client:1
+15:14:34,step-1000,8,22,0.79,0.0,590.1MiB,0.25,85.73MiB,idle/Client:3
