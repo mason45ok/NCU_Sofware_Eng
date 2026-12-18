@@ -38,13 +38,23 @@ class BookingRepository:
         return db.session.get(User, user_id)
 
     def get_user_locked(self, user_id: int) -> User:
-        """鎖定使用者列，防止同一人併發突破待付款上限（BR-06）。"""
+        """鎖定使用者列，防止同一人併發突破待付款上限（BR-06）。
+
+        使用 FOR NO KEY UPDATE：彼此仍互斥，但不阻擋其他交易寫入外鍵指向此會員的資料列。
+        """
         return db.session.execute(
             select(User)
             .where(User.user_id == user_id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         ).scalar_one()
+
+    def lock_space_schedule(self, space_id: int) -> None:
+        """取得空間的交易鎖（交易結束自動釋放），讓同一空間的時段寫入依序進行。
+
+        只用來避免排除約束檢查互等造成的連續死結；是否重疊仍由 ex_bookings_no_overlap 判定。
+        """
+        db.session.execute(select(func.pg_advisory_xact_lock(space_id)))
 
     # ---------- 計數與序號 ----------
     def count_pending(self, user_id: int, now: datetime) -> int:
