@@ -2,8 +2,12 @@
 x-api: &api
   build: ./backend
   env_file: .env
+  environment:
+    RATELIMIT_STORAGE_URI: redis://redis:6379/0
   depends_on:
     db:
+      condition: service_healthy
+    redis:
       condition: service_healthy
   volumes:
     - uploads:/data/uploads
@@ -32,6 +36,14 @@ services:
   scheduler:
     <<: *api
     command: ["flask", "run-scheduler"]
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   mailpit:
     image: axllent/mailpit

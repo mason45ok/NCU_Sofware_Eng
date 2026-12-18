@@ -26,11 +26,11 @@
 
 ## 技術棧（不可自行更換）
 
-- 後端：Python 3.12、Flask 3、SQLAlchemy 2、Flask-Migrate、Pydantic 2、Flask-Login、Flask-WTF（CSRF）、Authlib、Flask-Limiter、APScheduler、Gunicorn
-- 資料庫：PostgreSQL 16（需 `btree_gist`）
+- 後端：Python 3.12、Flask 3、SQLAlchemy 2、Flask-Migrate、Pydantic 2、Flask-Login、Flask-WTF（CSRF）、Authlib、Flask-Limiter、APScheduler、Gunicorn、redis（Python 套件，限流計數）
+- 資料庫：PostgreSQL 16（需 `btree_gist`）；Redis 7（僅存登入限流計數）
 - 前端：React 18、Vite、TypeScript、React Router 6、TanStack Query 5、React Hook Form、Zod、Mantine 7、dayjs
 - 測試：pytest、pytest-cov、Vitest、Testing Library、Playwright、Locust
-- 環境：Docker Compose（web、api、scheduler、db、mailpit）
+- 環境：Docker Compose（web、api、scheduler、db、redis、mailpit）
 
 新增套件前先說明用途與理由，並更新 ARCHITECTURE.md 第 1 節。
 

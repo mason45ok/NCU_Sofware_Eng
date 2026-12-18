@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .adapters.identity import IdentityProvider, build_identity_provider
 from .config import Config
@@ -27,6 +28,10 @@ def create_app(
         app.config.update(config)
     elif config is not None:
         app.config.from_object(config)
+
+    hops = app.config["TRUSTED_PROXIES"]
+    if hops:  # 經 nginx 代理時，以 X-Forwarded-For 還原來源 IP（限流依 IP 計數）
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=0)
 
     db.init_app(app)
     from . import models  # noqa: F401  讓 Alembic 看見全部資料表
