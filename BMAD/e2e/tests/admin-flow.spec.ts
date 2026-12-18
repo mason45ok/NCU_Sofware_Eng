@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { resetRateLimit } from './helpers';
 
 // 管理員流程（FR-44、FR-46、BR-20）：登入後台 → 查詢會員 → 凍結（需原因）→ 解除。
 // 黑箱 E2E：只從畫面操作與觀察結果，不依賴內部實作。
+test.beforeEach(() => resetRateLimit());
+
 async function login(page, email: string) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);

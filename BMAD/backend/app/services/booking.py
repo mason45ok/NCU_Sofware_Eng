@@ -224,6 +224,7 @@ class BookingService:
     def create(self, user: UserDTO, req: CreateBookingReq) -> BookingDTO:
         now = self.clock.now()
         member = self.repo.get_user_locked(user.user_id)  # 防止同一人併發突破待付款上限
+        self.repo.lock_space_schedule(req.space_id)  # 同一空間的寫入排隊，避免連續死結
         self._expire_overdue_for(member.user_id, req.space_id, now)
 
         pending_count = self.repo.count_pending(member.user_id, now)
@@ -484,6 +485,7 @@ class BookingService:
         key: str | None,
     ) -> BookingDTO:
         b = self._lock(booking_id, user.user_id)
+        self.repo.lock_space_schedule(b.space_id)  # 須在修改訂單之前取得
         if b.start_at == slot.start_at and b.end_at == slot.end_at:  # 重送請求的冪等處理
             return self.to_dto(b)
         self._check_member_reschedule(b, self.repo.get_user(user.user_id))
@@ -505,6 +507,7 @@ class BookingService:
         if not reason or not reason.strip():
             raise ValidationError("VALIDATION_ERROR", "請填寫改期原因", {"reason": "必填"})
         b = self._lock(booking_id)
+        self.repo.lock_space_schedule(b.space_id)
         if b.start_at == slot.start_at and b.end_at == slot.end_at:
             return self.to_dto(b)
         if b.status not in (BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED):

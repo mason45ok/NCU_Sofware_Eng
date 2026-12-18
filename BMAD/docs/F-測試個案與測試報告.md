@@ -4,30 +4,30 @@
 
 ## 一、文件目的
 
-本文件為聚點空間租借系統的專案測試報告（課程文件 f）：列出測試個案、實際執行結果、發現的缺陷與其修正，以及已知限制。測試依文件 (e) 的計畫執行，執行日期 2026-12-02；本文件只記錄實際執行過的結果，未執行者標示「未執行」。
+本文件為聚點空間租借系統的專案測試報告（課程文件 f）：列出測試個案、實際執行結果、發現的缺陷與其修正，以及改善後的重測結果。測試依文件 (e) 的計畫執行，執行日期 2026-12-02～2026-12-06（2026-12-05 起補強測試並修正缺陷，結果以最新一次執行為準）；本文件只記錄實際執行過的結果，未執行者標示「未執行」。
 
 ## 二、測試環境
 
 | 項目 | 內容 |
 |---|---|
-| 執行方式 | Docker Compose：web（nginx）、api（Flask + Gunicorn）、scheduler、db（PostgreSQL 16）、mailpit |
+| 執行方式 | Docker Compose：web（nginx）、api（Flask + Gunicorn）、scheduler、db（PostgreSQL 16）、redis（登入限流計數）、mailpit |
 | 後端測試 | Python 3.12、pytest、pytest-cov（`--cov-branch`），實際 PostgreSQL |
 | 前端測試 | Vitest、Testing Library |
 | 端對端 | Playwright（桌面 1280×800、手機 360×740） |
-| 壓力測試 | Locust；單機 Intel i5-1135G7（4 核 8 緒）、16 GB、Windows 11，Gunicorn 3 個 sync worker，Locust 與系統同機 |
+| 壓力測試 | Locust；單機 Intel i5-1135G7（4 核 8 緒）、16 GB、Windows 11（Docker Desktop VM 8 個 CPU），Gunicorn 3 個 sync worker，Locust 與系統同機；12-16 瓶頸實驗另以 6 個 worker 對照 |
 
 ## 三、結果總覽
 
 **測試結果總覽**
 | 階段 | 類別 | 數量 | 結果 | 證據 |
 |---|---|---|---|---|
-| 後端單元＋API＋併發 | 白箱＋黑箱 | 243 | 243 通過、0 失敗 | `test-evidence/pytest-verbose-2026-12-02.txt` |
-| 後端覆蓋率 | 白箱 | 語句＋分支 92%（3009 語句、452 分支） | 達標（≥85%） | `test-evidence/pytest-cov-2026-12-02.txt` |
-| 前端單元（Vitest） | 白箱 | 28（4 個檔案：SlotGrid、format、api client、共用元件） | 28 通過；tsc、ESLint 無錯誤 | 執行輸出 |
-| 端對端（Playwright，桌面＋手機） | 黑箱 | 6 個情境 × 2 視窗 = 12 | 12 通過 | 執行輸出 |
-| 壓力（Locust） | 黑箱 | 見第 6 節 | 見第 6 節 | `test-evidence/load/` |
+| 後端單元＋API＋併發 | 白箱＋黑箱＋灰箱 | 269 | 269 通過、0 失敗 | `test-evidence/final-2026-12-05/backend-pytest.txt` |
+| 後端覆蓋率 | 白箱 | 語句＋分支 94%（3020 語句、454 分支） | 達標（≥85%） | `test-evidence/final-2026-12-05/backend-pytest.txt` |
+| 前端單元（Vitest） | 白箱 | 40（5 個檔案：SlotGrid、format、api client、共用元件、頁面與表單） | 40 通過；tsc、ESLint 無錯誤 | `test-evidence/final-2026-12-05/frontend-vitest.txt` |
+| 端對端（Playwright，桌面＋手機） | 黑箱 | 13 個情境 × 2 視窗 = 26 | 26 通過 | `test-evidence/final-2026-12-05/e2e.txt` |
+| 壓力（Locust） | 黑箱 | 見第伍章 | 見第伍章 | `test-evidence/load-2026-12-06/` |
 
-> 後端測試數 243：2026-12-02 新增 4 個死結相關案例與 2 個 FR-23 確認信測試；新增前為 237。
+> 後端測試數 269：2026-12-02 為 243 個；2026-12-05 起新增 26 個：BR／FR 驗收缺口與失敗情境 15、排程與寄信 5、登入限流與金額防竄改 3、併發與鎖定 3。
 
 ## 四、測試方法分類
 
@@ -35,7 +35,7 @@
 
 ![測試金字塔](test-evidence/figs/pyramid.png)
 
-# 貳、單元測試個案（使用者介面操作）
+# 貳、系統功能測試個案（使用者介面操作）
 
 本章的 18 個個案由 Playwright 腳本（`e2e/capture/capture.mjs`）實際操作系統並截圖，截圖即為「實際結果」。18 個個案全數通過（18/18，結果檔 `docs/test-evidence/screens/results.json`）。
 
@@ -109,7 +109,7 @@
 |---|---|
 |測試個案編號|TC_1.0-5|
 |測試個案名稱|修改個人資料|
-|對應需求|FR-08|
+|對應需求|FR-07|
 |測試類別／技術|黑箱（使用案例）|
 |前置條件|以 user2@judian.local 登入|
 |測試步驟|1. 開啟 /me/profile<br>2. 修改姓名為「使用者二號」<br>3. 按「儲存」|
@@ -251,7 +251,7 @@
 |測試個案編號|TC_4.0-2|
 |測試個案名稱|取消訂單：顯示預計退款，確認後轉為已取消|
 |對應需求|FR-32、BR-12|
-|測試類別／技術|黑箱（邊界值：退款比例）|
+|測試類別／技術|黑箱（使用案例）|
 |前置條件|以 user1 登入，已有已確認訂單|
 |測試步驟|1. 開啟訂單詳細頁<br>2. 按「取消訂單」，檢視預計退款<br>3. 按「確認取消」|
 |預期結果|先顯示後端計算的退款金額（或不退款說明），確認後狀態變為已取消|
@@ -267,7 +267,7 @@
 |---|---|
 |測試個案編號|TC_5.0-1|
 |測試個案名稱|後台：訂單查詢|
-|對應需求|FR-43|
+|對應需求|FR-44|
 |測試類別／技術|黑箱（使用案例）|
 |前置條件|以 admin@judian.local 登入|
 |測試步驟|1. 開啟 /admin/bookings|
@@ -297,7 +297,7 @@
 |---|---|
 |測試個案編號|TC_5.0-3|
 |測試個案名稱|權限：一般會員不能進入後台|
-|對應需求|規則 4、NFR-02|
+|對應需求|規則 4|
 |測試類別／技術|黑箱（權限）|
 |前置條件|以 user1（一般會員）登入|
 |測試步驟|1. 直接輸入網址 /admin/users|
@@ -325,12 +325,12 @@
 
 # 參、整合測試（後端 API 與服務）
 
-## 一、黑箱與白箱分類
+## 一、黑箱、白箱與灰箱分類
 
 | 測試檔 | 類別 | 主要技術 | 測試函式數 |
 |---|---|---|---|
-| `tests/unit/test_policies.py` | 白箱＋黑箱 | 語句／分支覆蓋、邊界值 | 8 |
-| `tests/unit/test_booking_rules.py` | 白箱＋黑箱 | 分支覆蓋、邊界值 | 5 |
+| `tests/unit/test_policies.py` | 灰箱 | 語句／分支覆蓋、邊界值 | 8 |
+| `tests/unit/test_booking_rules.py` | 灰箱 | 分支覆蓋、邊界值 | 5 |
 | `tests/unit/test_slot_validation.py` | 黑箱 | 邊界值分析 | 5 |
 | `tests/unit/test_booking_model.py` | 白箱 | 狀態轉換全覆蓋 | 5 |
 | `tests/unit/test_passwords.py` | 白箱 | 語句覆蓋 | 3 |
@@ -338,15 +338,17 @@
 | `tests/unit/test_identity_provider.py` | 白箱 | 分支覆蓋（Adapter／Factory） | 9 |
 | `tests/unit/test_architecture.py` | 白箱 | 靜態依賴規則檢查 | 4 |
 | `tests/unit/test_booking_repository.py` | 白箱 | 查詢與鎖定行為（實際 PostgreSQL） | 9 |
-| `tests/unit/test_booking_create.py` | 黑箱＋白箱 | 等價分割、邊界值、決策表（BR-01～06） | 14 |
-| `tests/unit/test_booking_pay_cancel.py` | 黑箱＋白箱 | 邊界值（BR-12）、冪等、狀態轉換 | 28 |
-| `tests/unit/test_booking_reschedule_review.py` | 黑箱＋白箱 | 決策表（BR-14、16、19） | 19 |
-| `tests/unit/test_accounts.py` | 黑箱＋白箱 | 等價分割（BR-20～24）、鎖定時間邊界 | 27 |
-| `tests/unit/test_catalog_admin.py` | 黑箱＋白箱 | 等價分割、使用案例 | 12 |
-| `tests/api/test_api.py` | 黑箱 | 使用案例、錯誤格式、CSRF、權限（HTTP 介面） | 21 |
-| `tests/concurrency/test_concurrency.py` | 白箱＋黑箱 | 併發與鎖定（實際 PostgreSQL） | 9 |
+| `tests/unit/test_booking_create.py` | 灰箱 | 等價分割、邊界值、決策表（BR-01～06） | 15 |
+| `tests/unit/test_booking_pay_cancel.py` | 灰箱 | 邊界值（BR-12）、冪等、狀態轉換 | 30 |
+| `tests/unit/test_booking_reschedule_review.py` | 灰箱 | 決策表（BR-14、16、19） | 19 |
+| `tests/unit/test_accounts.py` | 灰箱 | 等價分割（BR-20～24）、鎖定時間邊界 | 27 |
+| `tests/unit/test_catalog_admin.py` | 灰箱 | 等價分割、使用案例 | 12 |
+| `tests/api/test_api.py` | 黑箱 | 使用案例、錯誤格式、CSRF、權限（HTTP 介面） | 24 |
+| `tests/concurrency/test_concurrency.py` | 灰箱 | 併發與鎖定（實際 PostgreSQL） | 12 |
+| `tests/unit/test_rule_gaps.py` | 灰箱 | 決策表、邊界值、失敗情境（BR-05、11、14、17、18、19）與 FR 驗收條件 | 11 |
+| `tests/unit/test_jobs_and_mail.py` | 灰箱 | 排程設定與工作、SMTP 寄信（FR-23、FR-50～55） | 4 |
 
-表中「測試函式數」為函式個數；含 `parametrize` 展開後 pytest 實際執行 243 個案例。
+表中「測試函式數」為函式個數；含 `parametrize` 展開後 pytest 實際執行 269 個案例。
 
 ## 二、業務規則（BR）與功能需求（FR）對照
 
@@ -358,21 +360,21 @@
 | BR-02 | 可預約範圍：從下一個整點起，到 60 天內 | 3 | `test_br01_outside_hours_and_br02_range_via_create`<br>`test_br02_next_full_hour_boundary` |
 | BR-03 | 同一空間的待付款與已確認訂單時段不可重疊；相鄰時段（例如 10–12 與 12–13 | 3 | `test_br03_cancelled_booking_releases_slot`<br>`test_br03_overlap_rejected_but_adjacent_allowed` |
 | BR-04 | 使用人數不可超過空間容量；空間須為 AVAILABLE、場館須為 OPEN | 2 | `test_br04_capacity_and_unavailable_space`<br>`test_br04_disabled_branch_is_unavailable` |
-| BR-05 | 新預約、付款、改期須：帳號 ACTIVE 且 email 已驗證 | 2 | `test_br05_unverified_and_restricted_users_cannot_book`<br>`test_br05_frozen_user_cannot_pay_but_can_cancel` |
+| BR-05 | 新預約、付款、改期須：帳號 ACTIVE 且 email 已驗證 | 3 | `test_br05_unverified_and_restricted_users_cannot_book`<br>`test_br05_frozen_user_cannot_pay_but_can_cancel` |
 | BR-06 | 每人同時最多 3 筆待付款訂單 | 4 | `test_br06_same_user_concurrent_requests_cannot_exceed_pending_limit`<br>`test_br06_at_most_three_pending_bookings` |
-| BR-07 | 金額由後端計算：時租 × 時數，下訂時快照；之後調價不影響既有訂單 | 3 | `test_br07_price_change_does_not_affect_existing_booking`<br>`test_br07_quote_matches_create` |
+| BR-07 | 金額由後端計算：時租 × 時數，下訂時快照；之後調價不影響既有訂單 | 4 | `test_br07_price_change_does_not_affect_existing_booking`<br>`test_br07_quote_matches_create` |
 | BR-08 | 付款期限為建立後 15 分鐘。逾時轉為 EXPIRED 並釋出時段；建立新訂單時會先 | 4 | `test_br08_overdue_pending_does_not_count_toward_limit`<br>`test_br08_overdue_pending_is_expired_and_slot_released` |
 | BR-09 | 付款以冪等鍵防重複；重送同一請求回傳原結果，不會重複扣款。模擬卡號 `4000 00 | 7 | `test_br09_concurrent_payments_with_different_keys_confirm_once`<br>`test_br09_concurrent_payments_with_same_key_charge_once` |
 | BR-10 | 付款成功：訂單轉 CONFIRMED，產生 6 位數房間密碼，寄送確認信 | 3 | `test_br10_pay_success_confirms_issues_code_and_sends_mail`<br>`test_br10_booking_pay_goes_through_the_registered_gateway` |
-| BR-11 | 房間密碼在開始前 10 分鐘至結束時有效；取消時立即撤銷；有效性於查詢時即時判斷 | 2 | `test_br11_access_code_visible_only_while_valid`<br>`test_br11_cancel_revokes_access_code_immediately` |
+| BR-11 | 房間密碼在開始前 10 分鐘至結束時有效；取消時立即撤銷；有效性於查詢時即時判斷 | 3 | `test_br11_access_code_visible_only_while_valid`<br>`test_br11_cancel_revokes_access_code_immediately` |
 | BR-12 | 會員取消已確認訂單的退款比例：開始前 ≥24 小時 100%；3–24 小時 50% | 6 | `test_br12_cancel_pending_has_no_refund`<br>`test_br12_cancel_uses_injected_member_refund_policy` |
 | BR-13 | 管理員因場地因素取消訂單一律全額退款，須填寫原因 | 2 | `test_br13_admin_cancel_refunds_in_full_and_requires_reason`<br>`test_br13_admin_policy_is_full_refund_at_any_time` |
-| BR-14 | 會員改期：已確認訂單、**原訂單**開始時間距今 24 小時以上、同一空間、最多 1 | 15 | `test_br14_declined_card_keeps_original_booking`<br>`test_br14_longer_slot_charges_difference_and_syncs_access_code` |
+| BR-14 | 會員改期：已確認訂單、**原訂單**開始時間距今 24 小時以上、同一空間、最多 1 | 17 | `test_br14_declined_card_keeps_original_booking`<br>`test_br14_longer_slot_charges_difference_and_syncs_access_code` |
 | BR-15 | 結束時間到達後，已確認訂單自動轉 COMPLETED | 1 | `test_br15_fr51_complete_finished` |
 | BR-16 | 評論限本人、已完成的訂單，自訂單 end_at 起 30 天內，每單一則，評分 1– | 6 | `test_br16_rejections`<br>`test_br16_review_after_completion` |
-| BR-17 | 管理員可對成功付款申請全額或部分退款，退款總額不得超過實收金額 | 3 | `test_br17_cancel_after_partial_refund_uses_net_paid`<br>`test_br17_partial_refund_within_paid_amount` |
-| BR-18 | 場館停用，或空間改為維修中、停用後：不再出現在搜尋、不能新預約，**待付款訂單也不能 | 1 | `test_br18_disabled_space_blocks_payment_and_lists_affected` |
-| BR-19 | 管理員對訂單只能取消或代為改期，不能直接修改金額或狀態。管理員代為改期：須填原因、* | 2 | `test_br19_admin_cannot_use_member_method`<br>`test_br19_admin_reschedule_same_hours_only_without_count` |
+| BR-17 | 管理員可對成功付款申請全額或部分退款，退款總額不得超過實收金額 | 4 | `test_br17_cancel_after_partial_refund_uses_net_paid`<br>`test_br17_partial_refund_within_paid_amount` |
+| BR-18 | 場館停用，或空間改為維修中、停用後：不再出現在搜尋、不能新預約，**待付款訂單也不能 | 2 | `test_br18_disabled_space_blocks_payment_and_lists_affected` |
+| BR-19 | 管理員對訂單只能取消或代為改期，不能直接修改金額或狀態。管理員代為改期：須填原因、* | 3 | `test_br19_admin_cannot_use_member_method`<br>`test_br19_admin_reschedule_same_hours_only_without_count` |
 | BR-20 | 帳號凍結或列入黑名單須填寫原因；管理員可解除，解除時清除原因（不另外記錄） | 3 | `test_br20_non_admin_and_admin_targets_are_rejected`<br>`test_br20_restricting_requires_reason_and_unrestricting_clears_it` |
 | BR-21 | 角色為 USER 且狀態 ACTIVE、`COALESCE(last_login_a | 1 | `test_br21_freeze_inactive_users_after_180_days` |
 | BR-22 | 密碼至少 8 碼且含英文與數字；連續登入失敗 5 次鎖定 15 分鐘 | 5 | `test_nfr02_login_is_rate_limited`<br>`test_br22_five_failures_lock_for_fifteen_minutes` |
@@ -381,35 +383,35 @@
 | BR-25 | 每次訂單狀態變動（含改期、退款）都記錄時間、操作者與原因 | 3 | `test_fr21_create_success_snapshots_price_and_deadline`<br>`test_br25_legal_transitions_write_log` |
 | BR-26 | 確認、取消、改期都寄送通知；寄送結果記錄於通知紀錄，失敗可由管理員重試 | 3 | `test_br26_cancel_sends_notification_with_refund`<br>`test_br26_mail_failure_is_logged_and_retried` |
 
-- 26 條 BR 皆有標註測試；成功與失敗兩面是否都在其中，以人工逐條審查（見第陸章「已知限制」）。
+- 26 條 BR 皆有標註測試；2026-12-05 人工審查後，補齊 BR-05、07、14、17、18、19 的失敗情境（`tests/unit/test_rule_gaps.py`、`test_api.py`）。
 
 - BR-15、BR-18、BR-21 各只有 1 個測試函式，但函式內同時包含成功與失敗（邊界／冪等）斷言。
 
 測試名稱或 docstring 已標註的 FR：FR-01、FR-02、FR-03、FR-04、FR-05、FR-06、FR-07、FR-08、FR-10、FR-11、FR-12、FR-13、FR-14、FR-15、FR-20、FR-21、FR-22、FR-23、FR-30、FR-31、FR-32、FR-33、FR-34、FR-40、FR-41、FR-42、FR-43、FR-44、FR-45、FR-46、FR-47、FR-48、FR-50、FR-51、FR-52、FR-53、FR-54、FR-55。
 
-名稱未標註 FR 編號的需求：無（這些需求可能由 BR 標註的測試或 e2e 涵蓋，或無獨立自動化測試，見第 8 節）。
+名稱未標註 FR 編號的需求：無。2026-12-05 對照 PRD 驗收條件，補了重設密碼連結失效、搜尋分頁與定位排序、收藏順序、會員查詢，以及前端頁面與表單驗證、登入鎖定剩餘時間等測試。
 
 ## 三、白箱：覆蓋率
 
-後端以 `pytest --cov=app --cov-branch` 量測，語句加分支覆蓋率 **92%**（3009 語句、452 分支），高於目標 85%；`policies/`、`repositories/` 皆為 100%。覆蓋率低於 100% 的檔案如下圖，其中排程（`jobs/`）與寄信（`mail/sender.py`）因需要真實排程與 SMTP，沒有自動化測試。
+後端以 `pytest --cov=app --cov-branch` 量測，語句加分支覆蓋率 **94%**（3020 語句、454 分支），高於目標 85%；`policies/`、`repositories/`、`models/booking.py`、排程（`jobs/`）與寄信（`mail/sender.py`）皆為 100%。覆蓋率低於 100% 的檔案如下圖；未覆蓋的行數與原因整理於 `docs/白箱測試未覆蓋清單.md`（主要為管理端目錄管理失敗分支、冪等鍵競態分支、登入與密碼重設的部分 API 路徑、CLI 與 500 錯誤處理）。
 
-![覆蓋率報告（僅列未達 100% 的檔案與總計）](test-evidence/figs/cov.png)
+![覆蓋率報告（僅列未達 100% 的檔案與總計）](test-evidence/figs-2026-12-06/cov.png)
 
 ## 四、執行結果
 
-![後端 pytest 執行結果（243 通過）](test-evidence/figs/pytest.png)
+![後端 pytest 執行結果（269 通過）](test-evidence/figs-2026-12-06/pytest.png)
 
-![前端 Vitest 執行結果（28 通過）](test-evidence/figs/vitest.png)
+![前端 Vitest 執行結果（40 通過）](test-evidence/figs-2026-12-06/vitest.png)
 
 ## 五、後端自動化測試個案明細
 
-本節列出後端 pytest 實際執行的全部 243 個測試案例（參數化案例各算一個）。「測試內容」為依測試程式整理的說明；結果欄取自 2026-12-02 的 pytest 逐項輸出（`docs/test-evidence/pytest-verbose-2026-12-02.txt`），243 個皆為通過。
+本節列出後端 pytest 實際執行的全部 269 個測試案例（參數化案例各算一個）。「測試內容」為依測試程式整理的說明；結果欄取自 2026-12-05 的 pytest 逐項輸出（`docs/test-evidence/final-2026-12-05/backend-pytest.txt`），269 個皆為通過。
 
 > 編號規則：BE-檔案序號-流水號。對應需求由測試函式名稱中的 BR／FR／NFR 編號擷取，名稱沒有標註者以「—」表示。
 
 ### （一）tests/unit/test_policies.py
 
-測試類別／技術：白箱＋黑箱（語句／分支覆蓋、邊界值）；共 21 個案例。
+測試類別／技術：灰箱（語句／分支覆蓋、邊界值）；共 21 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -437,7 +439,7 @@
 
 ### （二）tests/unit/test_booking_rules.py
 
-測試類別／技術：白箱＋黑箱（分支覆蓋、邊界值）；共 11 個案例。
+測試類別／技術：灰箱（分支覆蓋、邊界值）；共 11 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -577,7 +579,7 @@
 
 ### （十）tests/unit/test_booking_create.py
 
-測試類別／技術：黑箱＋白箱（等價分割、邊界值、決策表）；共 16 個案例。
+測試類別／技術：灰箱（等價分割、邊界值、決策表）；共 16 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -600,7 +602,7 @@
 
 ### （十一）tests/unit/test_booking_pay_cancel.py
 
-測試類別／技術：黑箱＋白箱（邊界值、冪等、狀態轉換）；共 34 個案例。
+測試類別／技術：灰箱（邊界值、冪等、狀態轉換）；共 34 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -641,7 +643,7 @@
 
 ### （十二）tests/unit/test_booking_reschedule_review.py
 
-測試類別／技術：黑箱＋白箱（決策表）；共 19 個案例。
+測試類別／技術：灰箱（決策表）；共 19 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -667,7 +669,7 @@
 
 ### （十三）tests/unit/test_accounts.py
 
-測試類別／技術：黑箱＋白箱（等價分割、邊界值）；共 27 個案例。
+測試類別／技術：灰箱（等價分割、邊界值）；共 27 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -701,7 +703,7 @@
 
 ### （十四）tests/unit/test_catalog_admin.py
 
-測試類別／技術：黑箱＋白箱（等價分割、使用案例）；共 12 個案例。
+測試類別／技術：灰箱（等價分割、使用案例）；共 12 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -720,7 +722,7 @@
 
 ### （十五）tests/api/test_api.py
 
-測試類別／技術：黑箱（使用案例、錯誤格式、權限）；共 21 個案例。
+測試類別／技術：黑箱（使用案例、錯誤格式、權限）；共 24 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -745,10 +747,13 @@
 |BE-15-19|`test_admin_booking_handling_via_api`|管理員取消（全額退款）、代為改期、部分退款與會員狀態變更 API|—|通過|
 |BE-15-20|`test_admin_space_status_returns_affected_and_photo_upload`|管理員停用空間時回傳受影響訂單；上傳空間照片|—|通過|
 |BE-15-21|`test_admin_notifications_list_and_retry`|通知紀錄依狀態查詢，失敗的通知可重試|—|通過|
+|BE-15-22|`test_nfr02_rate_limit_is_per_client_ip_behind_proxy`|經反向代理時依真實來源 IP 限流：同一 IP 第 11 次登入回 429，其他 IP 不受影響，偽造前段位址不能繞過|NFR-02|通過|
+|BE-15-23|`test_nfr02_rate_limit_is_shared_between_workers`|兩個應用實例（相當於兩個 worker）經 Redis 共用限流計數，合計第 11 次登入回 429|NFR-02|通過|
+|BE-15-24|`test_br07_client_supplied_amount_is_never_used`|前端自行傳入金額欄位時，訂單金額仍由後端計算（NT$ 600）|BR-07|通過|
 
 ### （十六）tests/concurrency/test_concurrency.py
 
-測試類別／技術：白箱＋黑箱（併發與鎖定，實際 PostgreSQL）；共 9 個案例。
+測試類別／技術：灰箱（併發與鎖定，實際 PostgreSQL）；共 12 個案例。
 
 |編號|測試案例|測試內容與預期結果|對應需求|結果|
 |---|---|---|---|---|
@@ -761,10 +766,47 @@
 |BE-16-07|`test_concurrent_cancel_refunds_once`|同時取消同一訂單，只退款一次|—|通過|
 |BE-16-08|`test_nfr03_member_cancel_and_rebook_same_slot_do_not_deadlock`|回歸測試：同一會員同時取消與重新預約同一時段，不再發生死結|NFR-03|通過|
 |BE-16-09|`test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock`|冒煙檢查：多輪搶同一時段，不出現未處理的死結（無法穩定重現原缺陷）|NFR-03|通過|
+|BE-16-10|`test_nfr03_hot_slot_bookings_do_not_deadlock`|12 人連續 40 輪同時搶同一時段：每輪只有 1 筆成功、其餘 409，且資料庫不回報任何死結|NFR-03|通過|
+|BE-16-11|`test_br14_concurrent_reschedules_into_same_slot_do_not_deadlock`|8 位會員同時改期到同一時段：只有 1 人成功、其餘 409，且無死結|BR-14|通過|
+|BE-16-12|`test_user_row_lock_does_not_block_foreign_key_checks`|鎖住會員列後，其他交易仍可取得外鍵檢查所需的鎖（KEY SHARE），避免與管理員寫入通知互等|—|通過|
+
+### （十七）tests/unit/test_rule_gaps.py
+
+測試類別／技術：灰箱（決策表、邊界值、失敗情境；BR 失敗情境與 FR 驗收條件補強）；共 15 個案例。
+
+|編號|測試案例|測試內容與預期結果|對應需求|結果|
+|---|---|---|---|---|
+|BE-17-01|`test_br05_restricted_or_unverified_cannot_pay_or_reschedule` / [changes0-ACCOUNT_RESTRICTED]|帳號被凍結（FROZEN）時，付款、改期試算與改期皆被拒（ACCOUNT_RESTRICTED），原訂單時段不變|BR-05|通過|
+|BE-17-02|`test_br05_restricted_or_unverified_cannot_pay_or_reschedule` / [changes1-ACCOUNT_RESTRICTED]|帳號在黑名單（BLACKLISTED）時，付款、改期試算與改期皆被拒（ACCOUNT_RESTRICTED）|BR-05|通過|
+|BE-17-03|`test_br05_restricted_or_unverified_cannot_pay_or_reschedule` / [changes2-EMAIL_NOT_VERIFIED]|email 未驗證時，付款、改期試算與改期皆被拒（EMAIL_NOT_VERIFIED）|BR-05|通過|
+|BE-17-04|`test_br14_refund_difference_above_net_paid_is_rejected`|改期應退差額（NT$ 300）超過剩餘實收（NT$ 100）時拒絕（REFUND_EXCEEDS_PAID），訂單與實收金額不變|BR-14|通過|
+|BE-17-05|`test_br17_non_positive_refund_is_rejected` / [0]|部分退款金額為 0 被拒（VALIDATION_ERROR），實收金額不變|BR-17|通過|
+|BE-17-06|`test_br17_non_positive_refund_is_rejected` / [-1]|部分退款金額為負數被拒（VALIDATION_ERROR），實收金額不變|BR-17|通過|
+|BE-17-07|`test_br18_disabled_branch_or_maintenance_space_blocks_payment` / [branch]|場館停用後，待付款訂單不能付款（SPACE_UNAVAILABLE）|BR-18|通過|
+|BE-17-08|`test_br18_disabled_branch_or_maintenance_space_blocks_payment` / [maintenance]|空間改為維修中後，待付款訂單不能付款（SPACE_UNAVAILABLE）|BR-18|通過|
+|BE-17-09|`test_br19_admin_cannot_reschedule_while_space_unavailable`|空間維修中時，管理員代為改期被拒（SPACE_UNAVAILABLE），訂單時段不變|BR-19|通過|
+|BE-17-10|`test_fr05_reset_success_invalidates_all_reset_tokens`|連續申請兩次重設密碼後舊連結失效；重設成功後新連結也失效（TOKEN_INVALID）|FR-05|通過|
+|BE-17-11|`test_fr10_city_district_filter_and_twelve_per_page`|依縣市與行政區篩選，每頁 12 筆（13 筆時第二頁剩 1 筆）；其他縣市或行政區無結果|FR-10|通過|
+|BE-17-12|`test_fr11_fr12_distance_order_within_five_km`|附近搜尋只列出 5 公里內的空間，並依距離由近到遠排序|FR-11、FR-12|通過|
+|BE-17-13|`test_fr15_favorites_are_listed_newest_first`|收藏列表依加入時間由新到舊|FR-15|通過|
+|BE-17-14|`test_fr46_search_members_by_name_and_status`|管理員依姓名與狀態查詢會員；查無資料時回傳空清單|FR-46|通過|
+|BE-17-15|`test_br11_is_valid_follows_state`|房間密碼的有效性隨時間即時判斷：開始前 10 分鐘前無效、開始前 10 分鐘起有效、結束後無效|BR-11|通過|
+
+### （十八）tests/unit/test_jobs_and_mail.py
+
+測試類別／技術：灰箱（排程設定、工作執行與寄信；覆蓋 jobs/ 與 mail/sender.py）；共 5 個案例。
+
+|編號|測試案例|測試內容與預期結果|對應需求|結果|
+|---|---|---|---|---|
+|BE-18-01|`test_fr50_to_fr55_schedule_matches_prd`|六個排程工作的執行時間與 PRD 一致，時區為 Asia/Taipei|FR-50～FR-55|通過|
+|BE-18-02|`test_fr50_to_fr55_every_job_runs_and_logs`|逾時、完成、清除密碼與權杖、凍結閒置帳號、重試寄信等工作都能執行並寫入執行紀錄；逾時訂單轉 EXPIRED、完成訂單轉 COMPLETED 且清除房間密碼|FR-50～FR-55|通過|
+|BE-18-03|`test_fr50_failing_job_is_logged_and_does_not_raise`|排程工作發生例外時記錄錯誤，不讓排程器中斷|FR-50|通過|
+|BE-18-04|`test_fr23_smtp_mailer_builds_message_and_authenticates` / [-calls0]|SMTP 寄信（不需登入）：組出收件者、主旨與內容並送出|FR-23|通過|
+|BE-18-05|`test_fr23_smtp_mailer_builds_message_and_authenticates` / [smtp-user-calls1]|SMTP 寄信（需登入）：先啟用 TLS 並登入，再送出|FR-23|通過|
 
 ## 六、重要整合與併發案例說明
 
-本節挑選 19 個最能代表「整合」與「併發」的測試案例（IC-01～IC-19），逐一說明目的、前置條件、步驟、預期與實際結果，並附上該案例單獨執行的終端輸出。輸出是 2026-12-02 在 Docker 容器內以 `docker compose exec api pytest <測試> -v` 實際執行的結果；19 個案例全數通過。
+本節挑選 21 個最能代表「整合」與「併發」的測試案例（IC-01～IC-21），逐一說明目的、前置條件、步驟、預期與實際結果，並附上該案例單獨執行的終端輸出。輸出是 2026-12-02 在 Docker 容器內以 `docker compose exec api pytest <測試> -v` 實際執行的結果；21 個案例全數通過。
 
 ### （IC-01）20 人同時搶同一時段
 
@@ -775,7 +817,7 @@
 |案例編號|IC-01|
 |測試函式|`test_nfr03_twenty_concurrent_bookings_for_same_slot_only_one_succeeds`（tests/concurrency/test_concurrency.py）|
 |對應需求|NFR-03、BR-03|
-|測試類別／技術|白箱＋黑箱（併發）|
+|測試類別／技術|灰箱（併發）|
 |測試目的|驗證資料庫排除約束 ex_bookings_no_overlap 在高併發下仍保證同一時段只有一筆有效訂單，而不是「先查再新增」的競態。|
 |前置條件|實際 PostgreSQL；建立 20 位已驗證會員與 1 個可預約空間。|
 |測試步驟|1. 20 個執行緒各用自己的資料庫連線，在柵欄（Barrier）前等待<br>2. 同時呼叫 create() 預約同一空間同一天 10:00–12:00|
@@ -793,7 +835,7 @@
 |案例編號|IC-02|
 |測試函式|`test_overlapping_but_different_slots_still_allow_only_non_overlapping`（tests/concurrency/test_concurrency.py）|
 |對應需求|NFR-03、BR-03|
-|測試類別／技術|白箱＋黑箱（併發）|
+|測試類別／技術|灰箱（併發）|
 |測試目的|驗證排除約束處理的是「時間區間重疊」，而不只是「完全相同的時段」。|
 |前置條件|實際 PostgreSQL；6 位會員；時段為 10–12、11–13、12–14、13–15、14–16、10–11（互相部分重疊）。|
 |測試步驟|6 個執行緒同時各預約其中一個時段|
@@ -811,7 +853,7 @@
 |案例編號|IC-03|
 |測試函式|`test_br06_same_user_concurrent_requests_cannot_exceed_pending_limit`（tests/concurrency/test_concurrency.py）|
 |對應需求|BR-06|
-|測試類別／技術|白箱＋黑箱（併發）|
+|測試類別／技術|灰箱（併發）|
 |測試目的|驗證「每人最多 3 筆待付款」在同一會員同時請求時不會被繞過（建立訂單時先鎖會員列再計數）。|
 |前置條件|實際 PostgreSQL；1 位會員；6 個不重疊的 1 小時時段。|
 |測試步驟|6 個執行緒同時為同一會員預約不同時段|
@@ -829,7 +871,7 @@
 |案例編號|IC-04|
 |測試函式|`test_br09_concurrent_payments_with_same_key_charge_once`（tests/concurrency/test_concurrency.py）|
 |對應需求|BR-09、FR-22|
-|測試類別／技術|白箱＋黑箱（併發、冪等）|
+|測試類別／技術|灰箱（併發、冪等）|
 |測試目的|驗證重複送出同一付款請求（例如使用者連點）只會扣款一次、只寄一封確認信。|
 |前置條件|實際 PostgreSQL；已建立待付款訂單。|
 |測試步驟|8 個執行緒同時以相同的冪等鍵 same-key 付款|
@@ -847,7 +889,7 @@
 |案例編號|IC-05|
 |測試函式|`test_br09_concurrent_payments_with_different_keys_confirm_once`（tests/concurrency/test_concurrency.py）|
 |對應需求|BR-09、BR-10|
-|測試類別／技術|白箱＋黑箱（併發）|
+|測試類別／技術|灰箱（併發）|
 |測試目的|驗證不同請求（不同冪等鍵）同時付款同一訂單時，只有一筆生效，不會重複扣款。|
 |前置條件|實際 PostgreSQL；已建立待付款訂單。|
 |測試步驟|6 個執行緒同時以 key-0～key-5 付款|
@@ -865,7 +907,7 @@
 |案例編號|IC-06|
 |測試函式|`test_pay_racing_with_expiry_job_leaves_a_single_consistent_outcome`（tests/concurrency/test_concurrency.py）|
 |對應需求|BR-08、FR-22、FR-50|
-|測試類別／技術|白箱＋黑箱（併發）|
+|測試類別／技術|灰箱（併發）|
 |測試目的|驗證排程把逾時訂單轉 EXPIRED 與使用者付款同時發生時，不會出現「已付款卻被標成逾時」。|
 |前置條件|實際 PostgreSQL；訂單已超過 15 分鐘付款期限（以固定 Clock 設為建立後 16 分鐘）。|
 |測試步驟|2 個執行緒同時：(a) 會員付款；(b) 執行 expire_overdue()|
@@ -883,7 +925,7 @@
 |案例編號|IC-07|
 |測試函式|`test_concurrent_cancel_refunds_once`（tests/concurrency/test_concurrency.py）|
 |對應需求|BR-12、FR-32|
-|測試類別／技術|白箱＋黑箱（併發、冪等）|
+|測試類別／技術|灰箱（併發、冪等）|
 |測試目的|驗證重複取消同一已付款訂單只會退款一次。|
 |前置條件|實際 PostgreSQL；已付款（已確認）訂單。|
 |測試步驟|6 個執行緒同時呼叫 cancel_by_member()|
@@ -920,7 +962,7 @@
 |測試函式|`test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock`（tests/concurrency/test_concurrency.py）|
 |對應需求|NFR-03|
 |測試類別／技術|白箱（併發、冒煙）|
-|測試目的|檢查多人重複搶同一時段時不出現未處理的死結。注意：此測試無法穩定重現原缺陷（拿掉修正連跑 10 次仍通過），真正重現原缺陷的是 IC-10 與壓力測試的 API log。|
+|測試目的|檢查多人重複搶同一時段時不出現未處理的死結。注意：此測試無法穩定重現原缺陷（拿掉修正連跑 10 次仍通過），真正重現原缺陷的是 IC-10 與壓力測試的失敗紀錄。|
 |前置條件|實際 PostgreSQL；24 位會員；連續 10 輪（不同日期）。|
 |測試步驟|每輪 24 個執行緒同時預約同一時段，之後取消贏家的訂單|
 |預期結果|每輪恰好 1 個成功、23 個以 SLOT_TAKEN 失敗。|
@@ -1081,7 +1123,7 @@
 |案例編號|IC-18|
 |測試函式|`test_br14_slot_taken_rolls_back`（tests/unit/test_booking_reschedule_review.py）|
 |對應需求|BR-14、BR-03|
-|測試類別／技術|黑箱＋白箱（失敗情境、交易）|
+|測試類別／技術|灰箱（失敗情境、交易）|
 |測試目的|驗證改期是單一交易：新時段已被預約時，原訂單完全不變。|
 |前置條件|會員 a 有 2 號 10–12 的訂單；會員 b 已預約 3 號 10–12。|
 |測試步驟|a 把訂單改期到 3 號 11–13（與 b 的訂單重疊）|
@@ -1099,7 +1141,7 @@
 |案例編號|IC-19|
 |測試函式|`test_br09_same_idempotency_key_charges_once`（tests/unit/test_booking_pay_cancel.py）|
 |對應需求|BR-09|
-|測試類別／技術|黑箱＋白箱（冪等）|
+|測試類別／技術|灰箱（冪等）|
 |測試目的|驗證付款的冪等設計（非併發的重送情境，與 IC-04 的併發情境互補）。|
 |前置條件|已建立待付款訂單。|
 |測試步驟|依序以相同冪等鍵 same 付款兩次|
@@ -1107,6 +1149,38 @@
 |實際結果|與預期一致：1 passed in 0.75s|
 |測試結果|成功|
 |執行輸出|![IC-19](test-evidence/figs/ic_IC-19.png)|
+
+### （IC-20）熱門時段連續搶訂不產生死結
+
+|項目|內容|
+|---|---|
+|案例編號|IC-20|
+|測試函式|test_nfr03_hot_slot_bookings_do_not_deadlock（tests/concurrency/test_concurrency.py）|
+|對應需求|NFR-03|
+|測試類別／技術|灰箱（併發與鎖定）|
+|測試目的|驗證同一空間的時段寫入依序進行；多人反覆搶同一時段時，排除約束檢查不會讓交易互相等待而死結（缺陷 #5）。|
+|前置條件|12 位會員、1 個空間，實際 PostgreSQL；以 SQLAlchemy 事件記錄資料庫回報的死結（SQLSTATE 40P01）。|
+|測試步驟|重複 40 輪：12 位會員同時建立同一空間同一時段的訂單，每輪取消成功的訂單。|
+|預期結果|每輪只有 1 筆成功、其餘 11 筆回 SLOT_TAKEN；整個過程資料庫回報的死結為 0。|
+|實際結果|與預期一致。修正前同一測試出現 57 次死結而失敗；修正後通過。|
+|測試結果|成功|
+|執行輸出|與 IC-21 一起執行：3 passed in 11.22s（docker compose exec api pytest <測試> -v，2026-12-06）|
+
+### （IC-21）登入限流依來源 IP 計數並跨 worker 共用
+
+|項目|內容|
+|---|---|
+|案例編號|IC-21|
+|測試函式|test_nfr02_rate_limit_is_per_client_ip_behind_proxy、test_nfr02_rate_limit_is_shared_between_workers（tests/api/test_api.py）|
+|對應需求|NFR-02|
+|測試類別／技術|黑箱（HTTP 介面、使用案例）|
+|測試目的|驗證經 nginx 反向代理後，限流依真實來源 IP 計算，且多個 worker 共用同一份計數（缺陷 #6）。|
+|前置條件|啟用限流的應用實例（每 IP 每分鐘 10 次）；後者使用 Redis 儲存並建立兩個應用實例。|
+|測試步驟|以 X-Forwarded-For 指定來源 IP 連續送出錯誤密碼登入；改用另一個 IP；偽造前段位址；後者在兩個實例間交替送出。|
+|預期結果|同一 IP 前 10 次回 401、第 11 次回 429；另一個 IP 不受影響；偽造前段位址無法繞過；兩個實例合計第 11 次回 429。|
+|實際結果|與預期一致。|
+|測試結果|成功|
+|執行輸出|3 passed in 11.22s（與 IC-20 一起執行，2026-12-06）|
 
 # 肆、系統測試（端對端）
 
@@ -1118,95 +1192,127 @@
 | E2E-04 | 未登入者可瀏覽空間詳細頁但沒有收藏按鈕 | FR-13、15 | 通過 | 通過 |
 | E2E-05 | 依縣市篩選，結果皆屬該縣市 | FR-10 | 通過 | 通過 |
 | E2E-06 | 會員收藏與取消收藏 | FR-15 | 通過 | 通過 |
+| E2E-07 | 新的 Google 身分直接建立帳號並登入，個人資料顯示設定密碼 | FR-04；BR-24 | 通過 | 通過 |
+| E2E-08 | email 已存在時不自動合併，密碼錯誤不能綁定 | FR-04；BR-24 | 通過 | 通過 |
+| E2E-09 | 後台建立場館與空間，上傳照片並設定設備 | FR-40～43 | 通過 | 通過 |
+| E2E-10 | 新會員註冊、點驗證信、預約並付款 | FR-01、02、20～23 | 通過 | 通過 |
+| E2E-11 | 改期到另一天 | FR-33；BR-14 | 通過 | 通過 |
+| E2E-12 | 訂單完成後撰寫評論並顯示在空間頁 | FR-34；BR-16 | 通過 | 通過 |
+| E2E-13 | 空間改為維修中：列出受影響訂單，管理員取消並全額退款 | FR-41、45；BR-13、18 | 通過 | 通過 |
 
-檔案：`e2e/tests/booking-flow.spec.ts`、`admin-flow.spec.ts`、`member-flow.spec.ts`。
+檔案：`e2e/tests/booking-flow.spec.ts`、`admin-flow.spec.ts`、`member-flow.spec.ts`、`lifecycle-flow.spec.ts`、`google-flow.spec.ts`（共用工具 `helpers.ts`）。
 
-![Playwright 執行結果（12 項通過）](test-evidence/figs/playwright.png)
+![Playwright 執行結果（26 項通過）](test-evidence/figs-2026-12-06/playwright.png)
 
 # 伍、壓力測試
 
 ## 一、測試方法
 
-- 使用者模型：`Searcher`（搜尋、詳細頁、時段，權重 1×）與 `SlotRacer`（登入後所有人搶同一個時段，預期 1 筆 201、其餘 409，之後取消），兩類人數 1:1。
-- 階梯加壓：50、100、200、300、500、800 人，生成速率 25 人／秒，每階段 90 秒（單次，未重複 3 次，時間有限，註記為限制）。
-- 環境：單機，api 為 gunicorn 3 個 sync worker，PostgreSQL 16 同機；Locust 與被測系統同機（互相搶資源，數字僅供相對比較）。
-- 登入限流：每 IP 每分鐘 10 次（NFR-02）。所有虛擬使用者同一 IP，第一次測試（`test-evidence/load-run1-ratelimited/`）因此大量登入 429、後續請求 401，失真。第二次改用 `tests/load/wsgi_load.py` 在 8001 埠啟動關閉限流的同一應用（限流本身由 `test_nfr02` 驗證）。
-- 失敗判定：搶訂時 201 與 409 皆視為正確；其他狀態碼為失敗。
+- 使用者模型：Searcher（搜尋、詳細頁、可預約時段，權重 5）、Booker（建立訂單 → 付款 → 取消，權重 3）與 SlotRacer（所有人搶同一空間同一時段後取消，權重 2）；每位虛擬使用者使用自己的測試帳號（1,500 個，由 tests/load/prepare.py 建立）。
+- 階梯加壓：50、100、200、300、500、800、1000 人，生成速率 25 人／秒，每階段 90 秒，每級重複 3 次（共 21 輪）。
+- 瞬間尖峰：200 與 800 人在同一時間全部啟動，各執行 60 秒、重複 3 次；之後降為 50 人觀察 60 秒（恢復）。耐久：100 人持續 30 分鐘。
+- 監測：每 20 秒記錄重疊的有效訂單數、資料庫連線數與容器記憶體；結束時再檢查一次重疊訂單，並保存 API log 與資料庫 log。
+- 環境：單機，api 為 gunicorn 3 個 sync worker，PostgreSQL 16 同機，使用獨立資料庫 judian_load；Locust 與被測系統同機（互相搶資源，數字僅供相對比較）。
+- 登入限流：每 IP 每分鐘 10 次（NFR-02）。所有虛擬使用者來自同一 IP，因此壓測專用入口（tests/load/wsgi_load.py，8001 埠）關閉限流；限流本身由 IC-16、IC-21 驗證。
+- 失敗判定：建立訂單只有 201 與「時段已被預約」（409 SLOT_TAKEN）算正確；付款須成功、取消須回 200；其餘狀態碼皆為失敗。執行方式：python backend/tests/load/run_load.py <輸出資料夾>（約 75 分鐘）。
 
-## 二、各人數階段結果
+## 二、各階段結果（階梯為每級 3 次合計，P95、P99 取平均）
 
 | 人數 | 總請求 | 失敗 | 失敗率 | RPS | 平均 (ms) | P95 (ms) | P99 (ms) | 最大 (ms) |
 |---|---|---|---|---|---|---|---|---|
-| 50 | 3353 | 0 | 0.00% | 37.6 | 37 | 68 | 800 | 1487 |
-| 100 | 7538 | 0 | 0.00% | 84.5 | 65 | 240 | 1000 | 1634 |
-| 200 | 12611 | 0 | 0.00% | 141.3 | 184 | 850 | 2800 | 4009 |
-| 300 | 14019 | 0 | 0.00% | 157.2 | 513 | 2100 | 5300 | 6096 |
-| 500 | 9609 | 0 | 0.00% | 107.7 | 2848 | 6300 | 8000 | 8963 |
-| 800 | 9538 | 0 | 0.00% | 107.0 | 4929 | 11000 | 12000 | 13220 |
+| 50 | 14,985 | 0 | 0.00% | 55.8 | 51 | 102 | 713 | 1543 |
+| 100 | 26,617 | 0 | 0.00% | 99.1 | 126 | 343 | 1133 | 1549 |
+| 200 | 29,305 | 0 | 0.00% | 108.9 | 835 | 1333 | 2600 | 3546 |
+| 300 | 29,719 | 0 | 0.00% | 110.5 | 1607 | 2867 | 4200 | 5104 |
+| 500 | 28,773 | 0 | 0.00% | 106.9 | 3223 | 5900 | 7200 | 8056 |
+| 800 | 27,245 | 0 | 0.00% | 101.1 | 5513 | 9800 | 10919 | 11364 |
+| 1000 | 25,966 | 0 | 0.00% | 96.4 | 6983 | 12000 | 13000 | 13795 |
+| 尖峰 200 | 20,075 | 0 | 0.00% | 112.2 | 853 | 1700 | 6200 | 8181 |
+| 尖峰 800 | 15,999 | 0 | 0.00% | 89.2 | 7980 | 21000 | 27000 | 28058 |
+| 恢復 50 | 3,231 | 0 | 0.00% | 54.2 | 53 | 180 | 800 | 1201 |
+| 耐久 100 | 178,577 | 0 | 0.00% | 99.2 | 72 | 160 | 280 | 1665 |
 
-以下為各階段 Locust 圖表（RPS 與失敗數、回應時間、使用者數）。
+以下為各負載的吞吐量與 P95 回應時間，以及耐久測試期間的容器記憶體。
 
-![50 位使用者階段](test-evidence/figs/load_50.png)
+![各負載的吞吐量（長條）與 P95 回應時間（折線）](test-evidence/figs-2026-12-06/load_chart.png)
 
-![100 位使用者階段](test-evidence/figs/load_100.png)
+![耐久測試（100 人、30 分鐘）的容器記憶體](test-evidence/figs-2026-12-06/soak_chart.png)
 
-![200 位使用者階段](test-evidence/figs/load_200.png)
-
-![300 位使用者階段](test-evidence/figs/load_300.png)
-
-![500 位使用者階段](test-evidence/figs/load_500.png)
-
-![800 位使用者階段](test-evidence/figs/load_800.png)
-
-## 三、各端點（500 人階段）
+## 三、各端點（500 人階段，3 次合計）
 
 | 端點 | 請求 | 失敗 | 平均 | P95 | 最大 |
 |---|---|---|---|---|---|
-| /api/v1/auth/csrf | 500 | 0 | 3550 | 7000 | 8644 |
-| /api/v1/auth/login | 250 | 0 | 3993 | 7800 | 8963 |
-| /bookings (race) | 3596 | 0 | 2764 | 5800 | 8826 |
-| /spaces | 2986 | 0 | 2827 | 6400 | 8809 |
-| /spaces/:id | 1155 | 0 | 2788 | 6100 | 8812 |
-| /spaces/:id/availability | 1122 | 0 | 2665 | 5300 | 8813 |
-| Aggregated | 9609 | 0 | 2848 | 6300 | 8963 |
+| /api/v1/auth/csrf | 1,500 | 0 | 3098 | 6600 | 7742 |
+| /api/v1/auth/login | 750 | 0 | 3567 | 7167 | 8056 |
+| /api/v1/bookings (flow) | 2,795 | 0 | 3204 | 5367 | 7997 |
+| /api/v1/bookings (race) | 3,935 | 0 | 3254 | 5600 | 7993 |
+| /api/v1/bookings/:id/cancel | 2,497 | 0 | 3197 | 4633 | 7882 |
+| /api/v1/bookings/:id/pay | 2,533 | 0 | 3143 | 4467 | 8012 |
+| /api/v1/spaces | 8,794 | 0 | 3218 | 6067 | 7943 |
+| /api/v1/spaces/:id | 3,041 | 0 | 3292 | 6100 | 7899 |
+| /api/v1/spaces/:id/availability | 2,928 | 0 | 3204 | 5400 | 7981 |
+| Aggregated | 28,773 | 0 | 3223 | 5900 | 8056 |
 
 ## 四、結果解讀
 
-- 本機單機、3 個 sync worker：吞吐量在 200～300 人達到高峰（約 140～160 RPS），超過後 RPS 下降（500 人約 108）、延遲快速增加（P95 由 850 ms 增至數秒），符合「worker 與資料庫共用同一台機器的 CPU」的飽和特徵。NFR-04（搜尋 P95 < 500 ms）在 100 人（P95 約 240 ms）以內達成，200 人以上不達標。
-- **此為單機測試**，Locust 與被測系統同機互搶資源，數字只適合比較各階段的相對變化，不可當成正式環境的承載量。
-- 每階段只執行 1 次、每次 90 秒（原規劃 3 次 × 5 分鐘），為時間限制。
-- 修正前（`test-evidence/load-before-fix/`）300、500、800 人階段各有 8、18、4 筆 500 錯誤，根因見第 7 節缺陷 #2；修正後 300、500、800 人重跑（上表）皆 0 失敗，API log 無死結。50、100、200 人階段未重跑（修正前即 0 失敗）。
+- 吞吐量：單機、3 個 sync worker，吞吐量在 200～300 人達到高峰（約 109～111 RPS），1000 人時約 96 RPS；延遲隨人數增加（搜尋 P95 由 100 人的 373 ms 增至 1000 人的 12 秒），主因是 3 個 sync worker 的處理量上限（請求排隊等 worker），不是整機 CPU 飽和：3 個 worker 時整機 CPU 約 44%、資料庫 CPU 約 57%（2026-12-16 瓶頸實驗，見本章第五節）。
+- 失敗與一致性：階梯、尖峰、恢復與耐久共 400,492 個請求，0 失敗；190 次抽查與結束時都沒有重疊的有效訂單；資料庫 log 沒有死結，API log 沒有錯誤。到 1000 人失敗率仍為 0%，瓶頸是回應時間而不是錯誤。
+- NFR-04（搜尋 P95 < 500 ms）：50 人（105 ms）與 100 人（373 ms；3 次分別為 300、500、320 ms）達成，200 人起不達標（200 人 1.5 秒）；可預約時段 P95 在 50 人為 52 ms、100 人為 250 ms。
+- 尖峰與恢復：200 人同時啟動搜尋 P95 約 1.4 秒、800 人約 19.7 秒，皆 0 失敗；尖峰後降回 50 人，整體 P95 為 180 ms，系統自行恢復。
+- 耐久（100 人、30 分鐘）：178,577 個請求、0 失敗，搜尋 P95 150 ms；API 容器記憶體 591 → 593 MiB、資料庫容器 249 → 263 MiB，資料庫連線數最多 5，沒有明顯洩漏。
+- 修正前後：缺陷 #5 修正前的完整壓測（test-evidence/load-2026-12-05-run3/）資料庫回報 409 次死結、2 個請求回 500，100 人階段吞吐量減半；修正後（test-evidence/load-2026-12-06/）死結與 500 皆為 0。
 
-# 陸、缺陷、改善與已知限制
+## 五、瓶頸定位（2026-12-16）
+
+目的：確認高人數下延遲上升的原因是 worker 數量、資料庫，還是整機 CPU。方法：同一份腳本與資料，分別以 3 個與 6 個 sync worker 加壓，並每 6～7 秒記錄整機 CPU、gunicorn 與 Locust 的 CPU 核心數、資料庫容器 CPU 與 pg_stat_activity 狀態（腳本 `backend/tests/load/run_bottleneck.py`，原始資料 `docs/test-evidence/bottleneck-2026-12-16/`、`bottleneck-w6-2026-12-16/`）。每個設定各跑一次、每階段 90 秒。
+
+| 人數 | 設定 | RPS | P95 (ms) | 失敗 | 整機 CPU（平均） | 資料庫 CPU（平均／尖峰） |
+|---|---|---|---|---|---|---|
+| 50 | 3 worker | 56.0 | 120 | 0 | 20% | 27% ／ 44% |
+| 200 | 3 worker | 108.7 | 1600 | 0 | 44% | 57% ／ 70% |
+| 200 | 6 worker | 158.9 | 660 | 0 | 70% | 86% ／ 103% |
+| 500 | 3 worker | 111.8 | 5600 | 0 | 44% | 47% ／ 73% |
+| 1000 | 3 worker | 96.4 | 13000 | 0 | 42% | 34% ／ 62% |
+| 1000 | 6 worker | 139.7 | 7300 | 0 | 75% | 82% ／ 131% |
+
+結論：
+
+- 3 個 worker 時整機 CPU 只有約 44%，但吞吐量在 200 人起就停在約 110 RPS 不再上升，延遲隨人數增加：請求在排隊等 worker，與「整機 CPU 飽和」的初步推論不符。
+- 加到 6 個 worker，吞吐量增加約 46%（200 人 109→159 RPS、1000 人 96→140 RPS），P95 降低 44～59%（200 人 1.6 秒→0.66 秒；1000 人 13 秒→7.3 秒），仍 0 失敗、0 筆重疊訂單。
+- 代價：資料庫 CPU 升至 82～86%（尖峰 103～131%），資料庫成為下一個瓶頸。
+- NFR-04（搜尋 P95 < 500 ms）仍只有在 100 人以下達成；200 人 6 個 worker 的整體 P95 為 660 ms。
+
+限制：每個設定只跑一次 90 秒；Locust 與系統同機；未測試 6 個以上的 worker；未做逐 API 分析，也未量化 I/O 阻塞的比例。正式部署的 worker 數（Dockerfile 與 ARCHITECTURE.md 為 3）尚未更改，6 個 worker 只在壓測中驗證。
+
+# 陸、缺陷與改善
 
 ## 一、測試發現的缺陷
 
 | # | 發現方式 | 現象 | 根本原因 | 修正 | 回歸測試 |
 |---|---|---|---|---|---|
-| 1 | 壓力測試（50 人）API log | 同一會員同時取消與重新預約同一時段，取消回 500（`DeadlockDetected`） | 建立訂單加鎖順序為「會員列 → 訂單」；取消為「訂單 → 會員列（`cancelled_by` 外鍵的 KEY SHARE）」，順序相反 | `BookingService._lock`：會員操作一律先鎖會員列再鎖訂單 | `test_nfr03_member_cancel_and_rebook_same_slot_do_not_deadlock`（修正前失敗、修正後通過） |
-| 2 | 壓力測試（300 人以上）API log | 多人同時搶同一時段，少數請求回 500（`DeadlockDetected`，發生在排除約束檢查） | 兩個交易各自插入重疊的訂單列，排除約束檢查時互等，PostgreSQL 擇一終止；原程式只處理 `23P01`，未處理 `40P01` | `BookingService.create`：flush 時的 `40P01` 轉為 `SLOT_TAKEN`（409），語意等同「時段被搶走」 | `test_br03_deadlock_at_exclusion_check_is_slot_taken`（確定性：模擬資料庫回報 40P01，無修正時失敗、有修正時通過）；另有壓力式 `test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock`，但**無法穩定重現**（拿掉修正連跑 10 次皆通過），只作冒煙檢查。真實證據為壓測 log：修正前 33 筆 `DeadlockDetected`，修正後 0 筆 |
-| 3 | 全套測試重跑（偶發失敗） | `test_fr42_photo_upload_validation_order_and_delete` 約每 16 次失敗 1 次（即 ai-usage-log 11/05 記載「照片上傳偶發失敗」） | 測試缺陷：系統以隨機 uuid 十六進位當檔名，結尾為 `a` 時含有字串 `a.png`，使「不沿用原檔名」的斷言誤判；系統行為正確 | 原檔名改為不易巧合的 `orig-name-xyz.png` | 修改後全套通過 |
-| 3b | e2e 第一次執行 | `booking-flow.spec.ts` 失敗 | 測試腳本問題（寫死空間名稱、兩專案並行共用帳號與時段、選擇器命中多個元素、退款文字假設錯誤），非系統缺陷 | 修正腳本 | 修正後 6 項通過 |
-| 4 | 第一輪壓力測試 | 登入 429、搶訂 401，失敗率約 31% | 所有虛擬使用者同一 IP，被登入限流（NFR-02）擋下；測試設計問題，非系統缺陷 | 以關閉限流的壓測專用入口重跑 | — |
+| 1 | 壓力測試（50 人）API log | 同一會員同時取消與重新預約同一時段，取消回 500（DeadlockDetected） | 建立訂單加鎖順序為「會員列 → 訂單」；取消為「訂單 → 會員列（cancelled_by 外鍵的 KEY SHARE）」，順序相反 | BookingService._lock：會員操作一律先鎖會員列再鎖訂單 | test_nfr03_member_cancel_and_rebook_same_slot_do_not_deadlock（修正前失敗、修正後通過） |
+| 2 | 壓力測試（300 人以上）API log | 多人同時搶同一時段，少數請求回 500（DeadlockDetected，發生在排除約束檢查） | 兩個交易各自插入重疊的訂單列，排除約束檢查時互等，PostgreSQL 擇一終止；原程式只處理 23P01，未處理 40P01 | BookingService.create：flush 時的 40P01 轉為 SLOT_TAKEN（409），語意等同「時段被搶走」（2026-12-05 起再加空間鎖，見 #5） | test_br03_deadlock_at_exclusion_check_is_slot_taken（確定性：模擬資料庫回報 40P01，無修正時失敗、有修正時通過）；另有壓力式 test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock，但無法穩定重現（拿掉修正連跑 10 次皆通過），只作冒煙檢查。壓測原始資料：修正前 300、500、800 人共 30 筆 500 錯誤，修正後重跑 0 筆（API log 未保存） |
+| 3 | 全套測試重跑（偶發失敗） | test_fr42_photo_upload_validation_order_and_delete 約每 16 次失敗 1 次（即 ai-usage-log 11/05 記載「照片上傳偶發失敗」） | 測試缺陷：系統以隨機 uuid 十六進位當檔名，結尾為 a 時含有字串 a.png，使「不沿用原檔名」的斷言誤判；系統行為正確 | 原檔名改為不易巧合的 orig-name-xyz.png | 修改後全套通過 |
+| 3b | e2e 第一次執行 | booking-flow.spec.ts 失敗 | 測試腳本問題（寫死空間名稱、兩專案並行共用帳號與時段、選擇器命中多個元素、退款文字假設錯誤），非系統缺陷 | 修正腳本 | 修正後 6 項通過 |
+| 4 | 第一輪壓力測試 | 登入 429、搶訂 401，整輪失敗率約 25%（500 人級約 31%） | 所有虛擬使用者同一 IP，被登入限流（NFR-02）擋下；測試設計問題，非系統缺陷 | 以關閉限流的壓測專用入口重跑 | — |
+| 5 | 壓力測試（2026-12-05）資料庫 log 與 API log | 70 分鐘內資料庫回報 409 次死結（集中為 27 波，最長約 30 秒）；其中 2 個請求超過 Gunicorn 30 秒逾時而回 500，100 人階段吞吐量減半 | 多人同時寫入同一空間的重疊時段時，排除約束檢查讓交易互相等待；新請求不斷進來，部分交易久等不到。#2 只把死結轉成 409，沒有消除死結 | 建立訂單與改期先取得該空間的交易鎖（BookingRepository.lock_space_schedule，pg_advisory_xact_lock）；會員列鎖改為 FOR NO KEY UPDATE，避免與外鍵檢查互等；排除約束不變 | test_nfr03_hot_slot_bookings_do_not_deadlock（修正前 40 輪出現 57 次死結而失敗，修正後 0 次）、test_user_row_lock_does_not_block_foreign_key_checks（修正前失敗）；修正後完整壓測 0 死結、0 個 500 |
+| 6 | 人工審查與實測（2026-12-05） | 登入限流全站共用：45 個獨立訪客登入，全站只放行 30 次，其餘回 429 | 未設定 ProxyFix，經 nginx 後所有使用者視為同一 IP；計數存在各 worker 記憶體 | 加入 ProxyFix（只信任最後一層代理），限流計數改存 Redis | test_nfr02_rate_limit_is_per_client_ip_behind_proxy、test_nfr02_rate_limit_is_shared_between_workers；實測同一 IP 第 11 次回 429，其他 IP 不受影響 |
+| 7 | FR 驗收條件對照（2026-12-05） | 帳號鎖定後畫面沒有顯示剩餘鎖定時間，與 FR-03 驗收條件不符 | 前端錯誤提示只顯示訊息，沒有使用後端回傳的 locked_until | ErrorAlert 顯示倒數「剩餘 X 分 YY 秒」，時間到顯示可重新登入 | pages.test.tsx「登入：帳號鎖定時顯示錯誤與剩餘時間（FR-03）」 |
+| 8 | 前端頁面測試（2026-12-05） | 付款頁出現 React DOM 巢狀警告（div 在 p 內） | StatusBadge 渲染為 div，卻被包在文字（p）元素內 | 外層改為 div | 修正後前端測試輸出沒有此警告 |
+| 9 | 第二次完整壓測（2026-12-05） | 300 人以上出現大量 409 PENDING_LIMIT 失敗（耐久測試 2,449 筆） | 壓測腳本問題：每輪結束時被中斷的流程留下待付款訂單，下一輪重用同一帳號而超過 BR-06 上限；系統行為正確 | run_load.py 每輪開始前清除待付款訂單 | 修正後完整壓測 0 筆 |
+| 10 | e2e 重跑（2026-12-05 晚上） | booking-flow 在晚上執行失敗，找不到可預約時段 | 測試腳本問題：預設選「今天」，晚上時段已全部過去 | 改選 5 天後的日期 | 重跑 26 項通過 |
+| 11 | 靜態檢查（2026-12-05） | ruff check 在 seed.py 有 2 個錯誤；ruff format 檢查 seed.py 與 availability.py 格式不符 | 程式風格未依規範整理 | 修正並格式化 | ruff check／format 全數通過（101 個檔案） |
 
-> 缺陷 #2 的修正含一項判斷：把死結視為 `SLOT_TAKEN`，是因為死結發生在排除約束檢查，代表另一筆同時段訂單同時存在。若日後在同一處出現其他原因的死結，會被誤報為時段被搶走，審查者請確認此取捨。
-
-## 二、已知限制與尚未完成
-
-1. **FR 覆蓋**：已為實際涵蓋的測試補上 FR 標註，並新增 FR-23 確認信內容測試；第 4 節仍列出的 FR 需人工確認是否另有測試。
-2. **BR 成功／失敗配對**：第 3 節為自動擷取的對照，每條 BR 的成功與失敗是否都有，尚需人工逐條審查。
-3. **前端單元測試**28 個，僅涵蓋工具函式、API 用戶端、共用元件與時段選擇；各頁面（Page）元件沒有單元測試，由 e2e 間接涵蓋。
-4. **e2e** 涵蓋 6 個情境；改期、評論、Google 登入、場館與空間管理、照片上傳尚無 e2e。
-5. **壓力測試**限制見 6.4；關閉登入限流是為了量測應用本身。
-6. **偶發失敗**：照片上傳的偶發失敗已查出根因並修正（缺陷 #3）；11/05 提到的併發偶發失敗，推測即為死結（缺陷 #1、#2），但當時沒有保留錯誤訊息，無法確認。
-7. 11/05 紀錄的既有失敗 `test_nfr02` 本次已通過，何時、為何修好未追查。
+缺陷 #2 的修正含一項判斷：把死結視為 SLOT_TAKEN，是因為死結發生在排除約束檢查，代表另一筆同時段訂單同時存在。若日後在同一處出現其他原因的死結，會被誤報為時段被搶走，審查者請確認此取捨。缺陷 #5 的空間鎖加入後，建立訂單之間不再互等，此對應保留作為防護。
 
 # 柒、附錄：證據檔案
 
 | 證據 | 位置 |
 |---|---|
-| pytest 逐項輸出 | `docs/test-evidence/pytest-verbose-2026-12-02.txt` |
-| 覆蓋率完整報告 | `docs/test-evidence/pytest-cov-2026-12-02.txt` |
-| Vitest／Playwright 輸出 | `docs/test-evidence/vitest-2026-12-02.txt`、`playwright-2026-12-02.txt` |
-| UI 測試個案截圖 | `docs/test-evidence/screens/` |
-| 壓力測試原始資料 | `docs/test-evidence/load/`（修正前：`load-before-fix/`；被限流干擾的第一輪：`load-run1-ratelimited/`） |
+| pytest 逐項輸出與覆蓋率 | docs/test-evidence/final-2026-12-05/backend-pytest.txt（2026-12-02 舊版：pytest-verbose-2026-12-02.txt、pytest-cov-2026-12-02.txt） |
+| 併發測試連續執行 10 次 | docs/test-evidence/final-2026-12-05/concurrency-x10.txt |
+| Vitest／Playwright／ruff 輸出 | docs/test-evidence/final-2026-12-05/frontend-vitest.txt、e2e.txt、ruff.txt |
+| UI 測試個案截圖 | docs/test-evidence/screens/ |
+| 壓力測試原始資料（修正後） | docs/test-evidence/load-2026-12-06/（各輪統計 CSV、summary.txt、monitor.csv、api.log、db.log） |
+| 壓力測試（缺陷 #5 修正前） | docs/test-evidence/load-2026-12-05-run3/；2026-12-02 的單次壓測：load/、load-before-fix/、load-run1-ratelimited/ |
+| 結果圖表 | docs/test-evidence/figs-2026-12-06/ |

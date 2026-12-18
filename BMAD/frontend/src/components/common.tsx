@@ -27,10 +27,23 @@ export function QueryState({
 export function ErrorAlert({ error }: { error: unknown }) {
   if (!error) return null;
   const message = error instanceof ApiError ? error.message : '發生未知錯誤，請稍後再試';
+  const lockedUntil = error instanceof ApiError ? error.details?.locked_until : undefined;
   return (
     <Alert color="red" title="操作失敗" role="alert">
       {message}
+      {typeof lockedUntil === 'string' && <LockRemaining until={lockedUntil} />}
     </Alert>
+  );
+}
+
+/** FR-03：帳號鎖定期間顯示剩餘時間。 */
+function LockRemaining({ until }: { until: string }) {
+  const left = useCountdown(until);
+  if (left === 0) return <Text size="sm">鎖定時間已過，請重新登入。</Text>;
+  return (
+    <Text size="sm">
+      剩餘 {Math.floor(left / 60)} 分 {String(left % 60).padStart(2, '0')} 秒
+    </Text>
   );
 }
 

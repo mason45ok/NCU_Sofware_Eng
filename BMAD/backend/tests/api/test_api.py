@@ -1,5 +1,6 @@
 """API 層：權限（未登入、非本人、非管理員）、錯誤格式、CSRF、限流、完整流程。使用 Flask test client。"""
 
+import os
 import re
 from io import BytesIO
 
@@ -127,6 +128,56 @@ def test_nfr02_login_is_rate_limited(app, clock, mailer):
         limiter.init_app(
             app
         )  # 限流器是全域單例：還原給原本的測試應用（限流關閉），避免影響後面的測試
+
+
+def _rate_limited_app(clock, mailer, storage="memory://"):
+    from app import create_app
+    from app.config import TestingConfig
+
+    class Cfg(TestingConfig):
+        RATELIMIT_ENABLED = True
+        RATELIMIT_STORAGE_URI = storage
+
+    return create_app(Cfg, clock=clock, mailer=mailer)
+
+
+def _try_login(client, ip: str, i: int) -> int:
+    return client.post(
+        f"{API}/auth/login",
+        json={"email": f"nobody{i}@test.local", "password": "Wrong123"},
+        headers={"X-Forwarded-For": ip},
+    ).status_code
+
+
+def test_nfr02_rate_limit_is_per_client_ip_behind_proxy(app, clock, mailer, db_clean):
+    """NFR-02 回歸：經反向代理時依真實來源 IP 計數，一個人超量不影響其他人。"""
+    limited = _rate_limited_app(clock, mailer)
+    try:
+        client = limited.test_client()
+        assert [_try_login(client, "203.0.113.1", i) for i in range(11)][-1] == 429
+        assert _try_login(client, "203.0.113.2", 99) == 401
+        # 代理只信任最後一層：使用者自行偽造前段位址不能繞過限流
+        assert _try_login(client, "198.51.100.9, 203.0.113.1", 100) == 429
+    finally:
+        limiter.reset()
+        limiter.init_app(app)
+
+
+def test_nfr02_rate_limit_is_shared_between_workers(app, clock, mailer, db_clean):
+    """NFR-02 回歸：兩個應用實例（相當於兩個 worker）經 Redis 共用同一份計數。"""
+    storage = os.environ.get("RATELIMIT_STORAGE_URI", "")
+    if not storage.startswith("redis"):
+        pytest.skip("需要 Redis（docker compose 環境）")
+    try:
+        first = _rate_limited_app(clock, mailer, storage)
+        limiter.reset()
+        codes = [_try_login(first.test_client(), "203.0.113.50", i) for i in range(6)]
+        second = _rate_limited_app(clock, mailer, storage)
+        codes += [_try_login(second.test_client(), "203.0.113.50", 10 + i) for i in range(5)]
+        assert codes == [401] * 10 + [429]
+    finally:
+        limiter.reset()
+        limiter.init_app(app)
 
 
 # ---------- 帳號流程 ----------
@@ -342,6 +393,19 @@ def test_fr15_favorites_api(client, make_user, space_id):
     assert client.put(f"{API}/me/favorites/9999").status_code == 404
     assert client.delete(f"{API}/me/favorites/{space_id}").status_code == 200
     assert client.get(f"{API}/me/favorites").get_json()["items"] == []
+
+
+def test_br07_client_supplied_amount_is_never_used(client, make_user, space_id):
+    """BR-07 失敗情境：前端自行傳入金額，不得影響訂單金額。"""
+    make_user("member@test.local")
+    login(client, "member@test.local")
+    body = {**slot_body(space_id), "total_amount": 1, "hourly_price_snapshot": 1}
+    res = client.post(f"{API}/bookings", json=body)
+    if res.status_code == 201:
+        assert res.get_json()["total_amount"] == 600
+    else:
+        assert res.status_code == 400 and res.get_json()["error"]["code"] == "VALIDATION_ERROR"
+        assert client.get(f"{API}/me/bookings").get_json()["total"] == 0
 
 
 # ---------- 管理後台 ----------

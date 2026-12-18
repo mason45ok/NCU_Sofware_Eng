@@ -5,13 +5,14 @@ from collections import Counter
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select, text
 
 from app.errors import AppError
 from app.extensions import db
 from app.models import Booking, BookingStatusLog, Payment
+from app.repositories.booking_repository import BookingRepository
 from tests.conftest import NOW
-from tests.helpers import CARD_OK, req
+from tests.helpers import CARD_OK, req, slot
 
 pytestmark = [pytest.mark.concurrency, pytest.mark.usefixtures("db_clean")]
 
@@ -199,3 +200,63 @@ def test_nfr03_repeated_same_slot_races_never_raise_unhandled_deadlock(
         winner_user = next(u for u in users if u.user_id == winner.user_id)
         services.bookings.cancel_by_member(winner_user, winner.booking_id)
         db.session.commit()
+
+
+@pytest.fixture
+def deadlocks(app):
+    """收集測試期間資料庫回報的死結（SQLSTATE 40P01），含已被 Service 轉成 409 的。"""
+    found = []
+
+    def on_error(context):
+        if getattr(context.original_exception, "sqlstate", None) == "40P01":
+            found.append(context.statement)
+
+    event.listen(db.engine, "handle_error", on_error)
+    yield found
+    event.remove(db.engine, "handle_error", on_error)
+
+
+def test_nfr03_hot_slot_bookings_do_not_deadlock(app, services, make_user, space_id, deadlocks):
+    """多人反覆搶同一時段時，寫入須依空間排隊，不可讓排除約束檢查互等（2026-12-05 壓力測試）。"""
+    users = [make_user(f"u{i}@test.local") for i in range(12)]
+    for _ in range(40):  # 死結取決於時序，需重複多輪才穩定重現
+        jobs = [lambda u=u: services.bookings.create(u, req(space_id, 2, 10, 12)) for u in users]
+        results = run_parallel(app, jobs)
+        assert Counter(r[0] for r in results) == {"ok": 1, "error": 11}
+        assert {r[1] for r in results if r[0] == "error"} == {"SLOT_TAKEN"}
+        winner = next(i for i, r in enumerate(results) if r[0] == "ok")
+        services.bookings.cancel_by_member(users[winner], results[winner][1].booking_id)
+    assert deadlocks == [], f"出現 {len(deadlocks)} 次死結"
+
+
+def test_br14_concurrent_reschedules_into_same_slot_do_not_deadlock(
+    app, services, make_user, space_id, deadlocks
+):
+    users = [make_user(f"u{i}@test.local") for i in range(8)]
+    booking_ids = []
+    for i, user in enumerate(users):
+        booking_id = services.bookings.create(user, req(space_id, 3 + i, 10, 12)).booking_id
+        services.bookings.pay(user, booking_id, "CREDIT_CARD", CARD_OK, f"pay-{i}")
+        booking_ids.append(booking_id)
+    jobs = [
+        lambda u=u, b=b: services.bookings.reschedule_by_member(
+            u, b, slot(20, 10, 12), None, None, None
+        )
+        for u, b in zip(users, booking_ids)
+    ]
+    results = run_parallel(app, jobs)
+    assert Counter(r[0] for r in results) == {"ok": 1, "error": 7}
+    assert {r[1] for r in results if r[0] == "error"} == {"SLOT_TAKEN"}
+    assert deadlocks == []
+
+
+def test_user_row_lock_does_not_block_foreign_key_checks(app, make_user):
+    """鎖會員列時仍須允許外鍵檢查（KEY SHARE）；否則管理員改期寫通知時會與該會員建立訂單互等。"""
+    user = make_user()
+    BookingRepository().get_user_locked(user.user_id)
+    with db.engine.connect() as other:
+        other.execute(
+            text("SELECT 1 FROM users WHERE user_id = :u FOR KEY SHARE NOWAIT"),
+            {"u": user.user_id},
+        )
+    db.session.rollback()

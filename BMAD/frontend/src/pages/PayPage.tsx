@@ -48,7 +48,7 @@ export function PayPage() {
         <Stack maw={520} mx="auto">
           <Title order={2}>付款</Title>
           <Card withBorder>
-            <Text fw={700}>
+            <Text fw={700} component="div">
               {b.branch_name} {b.space_name} <StatusBadge status={b.status} />
             </Text>
             <Text>{formatRange(b.start_at, b.end_at)}</Text>

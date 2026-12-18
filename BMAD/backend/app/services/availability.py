@@ -42,17 +42,14 @@ class AvailabilityService:
         """D11：營業時間內每個整點時段的狀態（呼叫端已確認空間可預約與日期範圍）。"""
         now = self.clock.now()
         open_at, close_at = space.branch.opening_range(local_day)
-        busy = (
-            db.session.execute(
-                select(Booking.start_at, Booking.end_at).where(
-                    Booking.space_id == space.space_id,
-                    Booking.occupying(now),
-                    Booking.start_at < close_at,
-                    Booking.end_at > open_at,
-                )
+        busy = db.session.execute(
+            select(Booking.start_at, Booking.end_at).where(
+                Booking.space_id == space.space_id,
+                Booking.occupying(now),
+                Booking.start_at < close_at,
+                Booking.end_at > open_at,
             )
-            .all()
-        )
+        ).all()
         earliest = next_full_hour(now)
         slots: list[Slot] = []
         for hour in range(to_taipei(open_at).hour, to_taipei(close_at).hour):

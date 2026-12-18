@@ -29,9 +29,7 @@ def test_br10_pay_success_confirms_issues_code_and_sends_mail(
     assert [log.action for log in fresh(created.booking_id).logs] == ["CREATE", "PAY"]
 
 
-def test_fr23_confirmation_mail_contains_all_required_fields(
-    services, make_user, mailer, space_id
-):
+def test_fr23_confirmation_mail_contains_all_required_fields(services, make_user, mailer, space_id):
     """FR-23：確認信含訂單編號、空間、場館地址、時段、金額、房間密碼與有效時間、進入方式、支援電話。"""
     user = make_user()
     dto = booked(services, user, space_id)

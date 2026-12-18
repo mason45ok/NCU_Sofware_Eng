@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { resetRateLimit } from './helpers';
 
 // 會員功能（FR-10、FR-15）與未登入行為。黑箱 E2E：只從畫面操作並觀察結果。
+test.beforeEach(() => resetRateLimit());
+
 async function login(page, email: string) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);

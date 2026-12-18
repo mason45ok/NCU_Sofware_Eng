@@ -8,7 +8,7 @@
 2. 驗證每條業務規則（BR-01～BR-26）至少有一個成功與一個失敗測試。
 3. 驗證資料一致性：同時段不可重複預約（資料庫排除約束 `ex_bookings_no_overlap`）、付款冪等、退款不重複。
 4. 驗證非功能需求：搜尋 95 百分位 < 500 ms（NFR-04）、登入限流（NFR-02）、權限與資料所有權（規則 4）。
-5. 找出系統在高併發下的效能瓶頸與承載極限。
+5. 找出系統在高併發下的效能瓶頸與承載極限（已定位為 sync worker 數量，其次為資料庫 CPU；以 3 與 6 個 worker 對照驗證，見文件 f 第伍章第五節）。
 
 # 貳、測試範圍
 
@@ -27,18 +27,19 @@
 | 資安滲透測試 | 超出課程範圍；僅檢查 CSRF、權限、SQL 參數化等已實作的防護 |
 | 原生行動 App | 系統為響應式網頁，以手機視窗（360×740）做 e2e |
 
-# 參、測試方法：黑箱與白箱
+# 參、測試方法：黑箱、白箱與灰箱
 
 ## 一、分類與對應
 
 | 分類 | 定義 | 使用的技術 | 對應測試 | 工具 |
 |---|---|---|---|---|
-| **黑箱** | 只依 PRD 的輸入與預期輸出設計，不看程式內部 | 等價分割、邊界值分析、決策表、狀態轉換、使用案例（情境）測試 | API 測試（`tests/api`）、e2e（`e2e/tests`）、壓力測試（Locust） | pytest + Flask test client、Playwright、Locust |
-| **白箱** | 依程式結構與邏輯設計，追求語句與分支覆蓋 | 語句覆蓋、分支覆蓋、路徑（狀態轉換表全覆蓋）、併發與鎖定行為 | 單元測試（`tests/unit`）、併發測試（`tests/concurrency`）、架構測試（`test_architecture.py`） | pytest、pytest-cov（`--cov-branch`） |
+| **黑箱** | 只依 PRD 的輸入與預期輸出設計，不看程式內部 | 等價分割、邊界值分析、決策表、狀態轉換、使用案例（情境）測試 | API 測試（`tests/api`）、時段驗證測試（`test_slot_validation.py`）、e2e（`e2e/tests`）、壓力測試（Locust） | pytest + Flask test client、Playwright、Locust |
+| **白箱** | 依程式結構與邏輯設計，追求語句與分支覆蓋 | 語句覆蓋、分支覆蓋、路徑（狀態轉換表全覆蓋）、靜態依賴檢查 | 模型、密碼、金流與登入 Adapter、Repository 單元測試、架構測試（`test_architecture.py`） | pytest、pytest-cov（`--cov-branch`） |
+| **灰箱** | 依業務規則設計輸入與預期結果，並利用內部結構呼叫服務層、檢查資料庫狀態 | 等價分割、邊界值、決策表、分支覆蓋、併發與鎖定 | 退款與訂單規則、訂單建立／付款／改期、帳號、場館管理的單元測試（`tests/unit`）、併發測試（`tests/concurrency`） | pytest、pytest-cov（`--cov-branch`） |
 
 ## 二、設計說明
 
-- Service 單元測試同時涉及黑箱與白箱。依 BR 條文設計輸入的案例視為黑箱（技術欄位註明「邊界值」「決策表」等）；為覆蓋特定分支而補的案例視為白箱。文件 (f) 的每個案例都標註類別與技術。
+- 依業務規則（BR）設計輸入與預期結果、同時利用內部結構（呼叫服務層、檢查資料庫狀態、覆蓋分支）的測試歸為灰箱。文件 (f) 的每個案例都標註類別與技術。
 - 白箱目標：後端整體分支覆蓋率 ≥ 85%（`pytest --cov=app --cov-branch`）；`policies/`、`models/booking.py`、`repositories/` 目標 100%。
 - 黑箱技術舉例：
   - 邊界值：取消退款 BR-12 的 24 小時、3 小時；預約範圍 BR-02 的下一個整點與 60 天；待付款上限 BR-06 的第 3 與第 4 筆。
@@ -54,18 +55,18 @@
 | 單元 | 純函式與 Service 規則 | pytest | 純函式不需；Service 用 PostgreSQL |
 | 整合／API | Blueprint → Service → DB 完整路徑、錯誤格式、CSRF、權限 | pytest + Flask test client | PostgreSQL |
 | 併發 | 同時段搶訂、重複付款、重複退款 | pytest + threads | PostgreSQL（不可用 SQLite 或 mock） |
-| 前端單元 | 元件與邏輯 | Vitest + Testing Library | — |
+| 前端單元 | 元件、頁面與表單驗證 | Vitest + Testing Library | — |
 | 端對端 | 使用者旅程（含桌面與手機視窗） | Playwright | PostgreSQL（種子資料） |
-| 壓力 | 找出安全負載與崩潰點 | Locust | PostgreSQL |
+| 壓力 | 找出安全負載與瓶頸，並檢查尖峰後恢復與長時間穩定 | Locust | PostgreSQL |
 
 # 伍、測試環境
 
 | 項目 | 內容 |
 |---|---|
-| 執行方式 | Docker Compose：web（nginx）、api（Flask + Gunicorn）、scheduler、db（PostgreSQL 16 + btree_gist）、mailpit |
+| 執行方式 | Docker Compose：web（nginx）、api（Flask + Gunicorn）、scheduler、db（PostgreSQL 16 + btree_gist）、redis（登入限流計數）、mailpit |
 | 後端 | Python 3.12、Flask 3、SQLAlchemy 2、pytest 9.2、pytest-cov |
 | 前端 | Node 24、React 18、Vite、Vitest 2.1、Playwright |
-| 壓力測試 | Locust 2.47，於 api 容器內對 `http://web`（nginx）加壓 |
+| 壓力測試 | Locust 2.47，於 api 容器內對專用入口（gunicorn 3 個 sync worker、8001 埠、關閉登入限流）與獨立資料庫 judian_load 加壓；階梯 50～1000 人（每級 3 次、每次 90 秒）、尖峰 200 與 800 人、恢復，以及 100 人 30 分鐘耐久測試，執行時監測重疊訂單、資料庫連線與記憶體 |
 | 時間 | 測試以固定時間的 `Clock` 注入，不依賴系統時間 |
 | 測試資料 | `flask seed`（3 間場館、50 筆空間、測試帳號，密碼 `Passw0rd!`） |
 | 機器 | 單機 Windows 11、Docker Desktop；壓力測試結果受單機資源影響，只作為相對參考 |

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import shutil
-from pathlib import Path
 from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
 
 from flask import current_app
 from sqlalchemy import func, select
@@ -175,25 +175,129 @@ SPACES = [
         "四到六人的小型會議室。",
         ["白板", "Wi-Fi", "冷氣"],
     ),
-    (0, "203 小會議室", "MEETING", 4, 5.0, 200, "適合兩到四人的快速討論。", ["白板", "Wi-Fi", "冷氣"]),
-    (0, "302 多功能室", "MULTI", 25, 24.0, 900, "可彈性隔間的活動空間。", ["投影機", "音響", "麥克風", "Wi-Fi", "冷氣"]),
-    (0, "303 攝影棚", "STUDIO", 5, 8.0, 600, "簡易攝影空間，附攝影燈。", ["攝影燈", "Wi-Fi", "冷氣"]),
-    (1, "A3 討論室", "CLASSROOM", 14, 14.0, 550, "投影與白板齊全的教學空間。", ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"]),
-    (1, "A4 派對廳", "PARTY", 24, 22.0, 1000, "適合生日與公司聚餐。", ["音響", "麥克風", "簡易廚房", "飲水機", "冷氣"]),
-    (1, "B2 董事會議室", "MEETING", 12, 13.0, 800, "大型會議桌與視訊設備。", ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"]),
-    (2, "104 工作坊教室", "CLASSROOM", 20, 20.0, 450, "寬敞教室，適合工作坊。", ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"]),
+    (
+        0,
+        "203 小會議室",
+        "MEETING",
+        4,
+        5.0,
+        200,
+        "適合兩到四人的快速討論。",
+        ["白板", "Wi-Fi", "冷氣"],
+    ),
+    (
+        0,
+        "302 多功能室",
+        "MULTI",
+        25,
+        24.0,
+        900,
+        "可彈性隔間的活動空間。",
+        ["投影機", "音響", "麥克風", "Wi-Fi", "冷氣"],
+    ),
+    (
+        0,
+        "303 攝影棚",
+        "STUDIO",
+        5,
+        8.0,
+        600,
+        "簡易攝影空間，附攝影燈。",
+        ["攝影燈", "Wi-Fi", "冷氣"],
+    ),
+    (
+        1,
+        "A3 討論室",
+        "CLASSROOM",
+        14,
+        14.0,
+        550,
+        "投影與白板齊全的教學空間。",
+        ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"],
+    ),
+    (
+        1,
+        "A4 派對廳",
+        "PARTY",
+        24,
+        22.0,
+        1000,
+        "適合生日與公司聚餐。",
+        ["音響", "麥克風", "簡易廚房", "飲水機", "冷氣"],
+    ),
+    (
+        1,
+        "B2 董事會議室",
+        "MEETING",
+        12,
+        13.0,
+        800,
+        "大型會議桌與視訊設備。",
+        ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"],
+    ),
+    (
+        2,
+        "104 工作坊教室",
+        "CLASSROOM",
+        20,
+        20.0,
+        450,
+        "寬敞教室，適合工作坊。",
+        ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"],
+    ),
     (2, "105 攝影棚", "STUDIO", 8, 12.0, 650, "挑高攝影空間。", ["攝影燈", "Wi-Fi", "冷氣"]),
-    (2, "201 多功能廳", "MULTI", 40, 36.0, 1300, "大型講座與活動場地。", ["投影機", "音響", "麥克風", "Wi-Fi", "冷氣"]),
+    (
+        2,
+        "201 多功能廳",
+        "MULTI",
+        40,
+        36.0,
+        1300,
+        "大型講座與活動場地。",
+        ["投影機", "音響", "麥克風", "Wi-Fi", "冷氣"],
+    ),
     (2, "202 小聚會室", "PARTY", 10, 10.0, 450, "小型聚會與交流空間。", ["音響", "飲水機", "冷氣"]),
     (1, "A5 閱讀討論室", "MEETING", 6, 7.0, 400, "安靜適合讀書會。", ["白板", "Wi-Fi", "冷氣"]),
 ]
 # 以範本批次補足到 50 筆：(類型, 名稱後綴, 容量, 坪數, 時租, 介紹, 設備)
 _EXTRA_TEMPLATES = [
-    ("MEETING", "會議室", 8, 8.0, 320, "設備齊全的會議空間，適合團隊討論。", ["投影機", "白板", "Wi-Fi", "冷氣"]),
-    ("CLASSROOM", "教室", 16, 16.0, 480, "教室式座位，適合課程與工作坊。", ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"]),
-    ("PARTY", "聚會廳", 18, 18.0, 700, "附音響與簡易廚房的聚會空間。", ["音響", "麥克風", "簡易廚房", "飲水機", "冷氣"]),
+    (
+        "MEETING",
+        "會議室",
+        8,
+        8.0,
+        320,
+        "設備齊全的會議空間，適合團隊討論。",
+        ["投影機", "白板", "Wi-Fi", "冷氣"],
+    ),
+    (
+        "CLASSROOM",
+        "教室",
+        16,
+        16.0,
+        480,
+        "教室式座位，適合課程與工作坊。",
+        ["投影機", "白板", "Wi-Fi", "冷氣", "長桌"],
+    ),
+    (
+        "PARTY",
+        "聚會廳",
+        18,
+        18.0,
+        700,
+        "附音響與簡易廚房的聚會空間。",
+        ["音響", "麥克風", "簡易廚房", "飲水機", "冷氣"],
+    ),
     ("STUDIO", "攝影棚", 6, 10.0, 650, "附攝影燈的小型拍攝空間。", ["攝影燈", "Wi-Fi", "冷氣"]),
-    ("MULTI", "多功能室", 28, 28.0, 1100, "彈性使用的活動與講座空間。", ["投影機", "音響", "麥克風", "Wi-Fi", "冷氣"]),
+    (
+        "MULTI",
+        "多功能室",
+        28,
+        28.0,
+        1100,
+        "彈性使用的活動與講座空間。",
+        ["投影機", "音響", "麥克風", "Wi-Fi", "冷氣"],
+    ),
 ]
 SPACES += [
     (
@@ -312,7 +416,7 @@ def _create_spaces(branches, equipment, existing_names: set[str]) -> list[Space]
     """依 SPACES 建立空間（名稱已存在者略過），回傳新建的空間。"""
     upload_dir = current_app.config["UPLOAD_DIR"]
     spaces = []
-    for index, (b, name, kind, cap, area, price, desc, items) in enumerate(SPACES):
+    for _index, (b, name, kind, cap, area, price, desc, items) in enumerate(SPACES):
         if (branches[b].branch_id, name) in existing_names:
             continue
         space = Space(
@@ -362,9 +466,7 @@ def _replace_placeholder_photos() -> int:
 
 def _top_up_spaces() -> str:
     """已有資料時，只補上 SPACES 中尚未存在的空間。"""
-    branches = [
-        db.session.scalar(select(Branch).where(Branch.name == b["name"])) for b in BRANCHES
-    ]
+    branches = [db.session.scalar(select(Branch).where(Branch.name == b["name"])) for b in BRANCHES]
     if any(b is None for b in branches):
         return "已有資料，略過種子資料"
     equipment = {e.name: e for e in db.session.scalars(select(Equipment))}

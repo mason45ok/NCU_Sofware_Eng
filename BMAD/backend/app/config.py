@@ -30,8 +30,12 @@ class Config:
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = os.environ.get("APP_ENV", "development") == "production"
     WTF_CSRF_TIME_LIMIT = None
-    RATELIMIT_STORAGE_URI = "memory://"
+    # NFR-02：限流計數放 Redis，讓多個 API worker 共用；未設定時（本機開發、測試）用記憶體
+    RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
     RATELIMIT_ENABLED = True
+    RATELIMIT_IN_MEMORY_FALLBACK_ENABLED = True  # Redis 暫時無法連線時退回各 worker 記憶體計數
+    # 前方反向代理層數（nginx），用來取得真實來源 IP；直接對外服務時設為 0
+    TRUSTED_PROXIES = int(os.environ.get("TRUSTED_PROXIES", "1"))
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
 

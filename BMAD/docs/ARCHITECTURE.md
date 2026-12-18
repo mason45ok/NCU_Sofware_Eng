@@ -17,6 +17,8 @@
 | CSRF | Flask-WTF `CSRFProtect` | 標準防護；前端從 `/api/v1/auth/csrf` 取得 token 放在 `X-CSRFToken` 標頭 | 每個修改請求都要帶標頭 |
 | Google OAuth | Authlib | 成熟的 OAuth／OIDC 用戶端，驗證 id_token | 需 Google Cloud 憑證（開發期以 mock 代替）；Authlib 只出現在 `adapters/identity/`，由 `IdentityProvider` Adapter 隔離 |
 | 限流 | Flask-Limiter | 登入、註冊、忘記密碼防暴力嘗試 | |
+| 限流計數儲存 | Redis 7（`redis` Python 套件，Compose 的 `redis` 服務） | Gunicorn 有多個 worker，計數若放在各 worker 記憶體，同一 IP 的上限會被分散；放在 Redis 讓所有 worker 共用同一份（2026-12-05 審查發現後加入） | 多一個容器；Redis 連不上時退回各 worker 記憶體計數，不影響登入 |
+| 反向代理位址 | werkzeug `ProxyFix` | 經 nginx 後依 `X-Forwarded-For` 取得真實來源 IP，限流才能分人計算；只信任最後 `TRUSTED_PROXIES` 層，使用者偽造的前段位址無效 | 代理層數須與部署相符 |
 | 排程 | APScheduler（獨立 `scheduler` 容器） | 輕量；獨立容器避免多個 API worker 重複執行 | 單一排程程序，課程規模足夠 |
 | 寄信 | Python `smtplib`；開發用 Mailpit | 不綁特定服務；Mailpit 提供網頁介面檢視測試信 | |
 | 應用伺服器 | Gunicorn | 正式的 WSGI 伺服器 | |
@@ -44,6 +46,7 @@ flowchart LR
         S[scheduler<br/>APScheduler]
         D[(db<br/>PostgreSQL 16)]
         M[mailpit<br/>開發用信箱]
+        RD[(redis<br/>限流計數)]
         U[[uploads volume]]
     end
     G[Google OAuth<br/>開發期為 mock]
@@ -53,6 +56,7 @@ flowchart LR
     W -->|/api| A
     W -->|/uploads| U
     A --> D
+    A --> RD
     A --> U
     A -->|SMTP| M
     S --> D
@@ -68,6 +72,7 @@ flowchart LR
 | scheduler | 與 api 同映像，指令 `flask run-scheduler` | 不對外 |
 | db | postgres:16 | 5432（僅開發） |
 | mailpit | axllent/mailpit | 8025（網頁信箱） |
+| redis | redis:7-alpine | 不對外（僅供 api 存放登入限流計數） |
 
 ## 3. MVC 與分層
 
@@ -311,7 +316,9 @@ flowchart LR
 
 所有寫入流程在 Service 中以單一資料庫交易完成；寄信等外部動作在交易**提交後**才執行，失敗不影響訂單結果，只記錄於 notification_logs。以下流程的主控者都是 `BookingService`（第 3 節規則 2）。
 
-**加鎖順序（避免死結）**：會員操作訂單（付款、取消、改期、評論等，`BookingService._lock(booking_id, owner_id)`）一律「先鎖會員列、再鎖訂單列」，與建立訂單（先鎖會員列，之後因排除約束等待其他訂單）的順序一致；順序相反時，同一會員同時取消與重新預約同一時段會死結（2026-12-02 壓力測試發現）。管理員操作只鎖訂單列。
+**加鎖順序（避免死結）**：會員操作訂單（付款、取消、改期、評論等，`BookingService._lock(booking_id, owner_id)`）一律「先鎖會員列、再鎖訂單列」，與建立訂單（先鎖會員列，之後因排除約束等待其他訂單）的順序一致；順序相反時，同一會員同時取消與重新預約同一時段會死結（2026-12-02 壓力測試發現）。管理員操作只鎖訂單列。會員列使用 `FOR NO KEY UPDATE`：彼此仍互斥，但不阻擋其他交易寫入外鍵指向該會員的資料列（例如管理員改期時新增的通知紀錄）。
+
+**空間時段寫入排隊**：建立訂單與改期在修改訂單前呼叫 `BookingRepository.lock_space_schedule(space_id)`（`pg_advisory_xact_lock`，交易結束自動釋放），加鎖順序為「會員列 → 訂單列 → 空間鎖」。同一空間的寫入依序進行，不同空間互不影響。原因：多人同時寫入重疊時段時，排除約束檢查會讓交易互等並連續死結，2026-12-05 壓力測試中有請求超過 Gunicorn 30 秒逾時而回 500。此鎖不判斷是否重疊，防止重複預約仍只依賴 `ex_bookings_no_overlap`。
 
 ### 6.1 建立訂單（FR-21）：`BookingService.create()`
 
@@ -320,7 +327,7 @@ flowchart LR
 3. 計算該使用者 `status = 'PENDING_PAYMENT' AND expires_at > now()` 的筆數（BR-06）。
 4. 檢查 BR-01、02、04、05；以 `pricing` 計算金額（BR-07）。
 5. INSERT 訂單；`Booking.transition()` 產生 CREATE 狀態紀錄。
-6. 若違反排除約束 `ex_bookings_no_overlap`（SQLSTATE 23P01），回滾並回傳 409 `SLOT_TAKEN`。多人同時插入重疊時段時，排除約束檢查可能讓兩個交易互等，PostgreSQL 擇一以死結（40P01）終止；這等同「時段被搶走」，同樣回傳 409 `SLOT_TAKEN`（2026-12-02 壓力測試發現原本回 500 後修正）。
+6. 若違反排除約束 `ex_bookings_no_overlap`（SQLSTATE 23P01），回滾並回傳 409 `SLOT_TAKEN`。多人同時插入重疊時段時，排除約束檢查可能讓兩個交易互等，PostgreSQL 擇一以死結（40P01）終止；這等同「時段被搶走」，同樣回傳 409 `SLOT_TAKEN`（2026-12-02 壓力測試發現原本回 500 後修正）。加入空間鎖後建立訂單之間不再互等，此對應保留作為防護。
 
 正確性由第 6 步的資料庫約束保證；第 2 步只是為了即時釋出逾時時段與正確計算上限，不負責防重疊。
 
@@ -382,6 +389,7 @@ APScheduler 設定 `max_instances=1`、`coalesce=True`，同一工作不會重�
 | 權限 | 裝飾器 `@login_required`、`@admin_required`；資料所有權在 service 檢查，不屬於本人一律回 404 |
 | 帳號列舉 | 註冊、忘記密碼的回應不透露 email 是否存在 |
 | 上傳 | 檢查副檔名與檔案標頭、大小 ≤ 5 MB、以 UUID 重新命名，存於 uploads volume，由 nginx 以靜態檔提供 |
+| 限流 | 登入每 IP 每分鐘 10 次（NFR-02）；以 `ProxyFix` 取得真實來源 IP，計數存於 Redis，所有 worker 共用 |
 | 機密 | 全部放 `.env`（不進版控），提供 `.env.example` |
 
 ## 8. Google 登入與寄信的替代方案
@@ -409,6 +417,8 @@ GOOGLE_MOCK=true
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 UPLOAD_DIR=/data/uploads
+RATELIMIT_STORAGE_URI=memory://   # Compose 內由 api 服務改為 redis://redis:6379/0
+TRUSTED_PROXIES=1                 # 前方反向代理層數（nginx）
 ```
 
 ## 10. 測試策略
@@ -417,12 +427,12 @@ UPLOAD_DIR=/data/uploads
 |---|---|---|
 | 單元 | pytest | 每條 BR 至少一個成功與一個失敗案例；`pricing`、`RefundPolicy` 的邊界值（不需資料庫）；`Booking.transition()` 的所有合法與不合法轉換；以固定時間的 `Clock` 測試時間相關規則 |
 | API | pytest＋Flask test client | 權限（未登入、非本人、非管理員）、錯誤碼、CSRF |
-| 併發 | pytest＋實際 PostgreSQL＋多執行緒 | 同時段 20 筆併發預約只成立 1 筆；同一訂單併發付款只成功 1 次；付款與逾時排程競爭；同一人併發突破待付款上限 |
-| 前端 | Vitest＋Testing Library | 時段格選取、表單驗證、錯誤狀態顯示 |
+| 併發 | pytest＋實際 PostgreSQL＋多執行緒 | 同時段 20 筆併發預約只成立 1 筆；同一訂單併發付款只成功 1 次；付款與逾時排程競爭；同一人併發突破待付款上限；同一空間 12 人連續 40 輪搶同時段、多人同時改期到同一時段，資料庫不得回報死結 |
+| 前端 | Vitest＋Testing Library | 時段格選取、頁面與表單驗證、錯誤狀態顯示（含登入鎖定剩餘時間） |
 | 端對端 | Playwright | 完整流程：註冊 → 驗證 → 搜尋 → 預約 → 付款 → 取消；管理員停用空間並取消受影響訂單 |
-| 壓力 | Locust | 階梯加壓（50～800 人）：搜尋、詳細頁、時段與同時段搶訂；登入限流（每 IP 每分鐘 10 次）會擋住同一 IP 的虛擬使用者，壓測改用 `backend/tests/load/wsgi_load.py`（關閉限流）。結果見文件 (f) |
+| 壓力 | Locust | 階梯加壓（50～1000 人，每級 3 次）、瞬間尖峰（200、800 人）與 100 人 30 分鐘耐久：搜尋、詳細頁、時段、建立訂單→付款→取消與同時段搶訂；每位虛擬使用者各用一個帳號，執行中監測重疊訂單、資料庫連線與記憶體（`backend/tests/load/run_load.py`）；登入限流（每 IP 每分鐘 10 次）會擋住同一 IP 的虛擬使用者，壓測改用 `backend/tests/load/wsgi_load.py`（關閉限流）。結果見文件 (f) |
 
-測試方法分為黑箱（API、e2e、壓力；等價分割、邊界值、決策表、狀態轉換）與白箱（單元、併發、架構測試；以 `pytest --cov-branch` 看語句與分支覆蓋率），詳見 `docs/E-測試計畫.md`。
+測試方法分為黑箱（API、時段驗證、e2e、壓力；等價分割、邊界值、決策表、狀態轉換）、白箱（模型、密碼、Adapter、Repository、架構測試；以 `pytest --cov-branch` 看語句與分支覆蓋率）與灰箱（依業務規則設計，並檢查服務層與資料庫狀態的服務單元測試與併發測試），詳見 `docs/E-測試計畫.md`。
 
 測試資料庫使用 Compose 中的 PostgreSQL（獨立的 `judian_test` 資料庫），每個測試以交易回滾或重建資料表隔離。未實際執行的測試不得在報告中標示為通過。
 
